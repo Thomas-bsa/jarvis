@@ -94,3 +94,10 @@ export type Homework = {
   due: string; // YYYY-MM-DD
   done: boolean;
 };
+
+/** Something Jarvis remembers about Thomas, across conversations. */
+export type Memory = {
+  id: string;
+  text: string;
+  created: string; // ISO instant
+};

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { newAudioContext } from "@/lib/live-audio";
 import { canRecord, startRecording, type Recording } from "@/lib/recorder";
+import { LiveTalk } from "./LiveTalk";
 import { Orb, type OrbState } from "./Orb";
 
 type Msg = { role: "jarvis" | "user"; text: string };
@@ -66,6 +68,8 @@ export function BilanChat({ initialMode, gemini }: { initialMode: Mode; gemini: 
   const [voiceOn, setVoiceOn] = useState(true);
   const [ear, setEar] = useState<Ear>("none");
   const [notice, setNotice] = useState("");
+  const [live, setLive] = useState<AudioContext | null>(null);
+  const [classic, setClassic] = useState(false);
   const recRef = useRef<Recognition | null>(null);
   const recordingRef = useRef<Recording | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -122,9 +126,19 @@ export function BilanChat({ initialMode, gemini }: { initialMode: Mode; gemini: 
     [mode, router, speak]
   );
 
-  const begin = (m: Mode) => {
+  const canLive = () =>
+    gemini && !classic && typeof WebSocket !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof AudioContext !== "undefined";
+
+  const begin = (m: Mode, forceClassic = false) => {
     setMode(m);
     setStarted(true);
+    if (!forceClassic && canLive()) {
+      // Real-time conversation. The audio must be unlocked right here, inside the tap (iPhone rule).
+      const ctx = newAudioContext();
+      void ctx.resume();
+      setLive(ctx);
+      return;
+    }
     setEar(chooseEar(gemini));
     // Unlock speech on iPhone: it must start from a tap.
     if (typeof speechSynthesis !== "undefined") speechSynthesis.speak(new SpeechSynthesisUtterance(""));
@@ -227,6 +241,21 @@ export function BilanChat({ initialMode, gemini }: { initialMode: Mode; gemini: 
   const status =
     state === "listening" ? "Je vous écoute" : state === "thinking" ? "Analyse" : state === "speaking" ? "Jarvis parle" : done ? "Bilan enregistré" : "En attente";
 
+  if (started && live) {
+    return (
+      <LiveTalk
+        mode={mode}
+        audio={live}
+        onFallback={(why) => {
+          setLive(null);
+          setClassic(true);
+          setNotice(`${why} Je passe en mode classique.`);
+          begin(mode, true);
+        }}
+      />
+    );
+  }
+
   if (!started) {
     return (
       <div className="flex flex-col items-center gap-8 pt-10">
@@ -242,6 +271,11 @@ export function BilanChat({ initialMode, gemini }: { initialMode: Mode; gemini: 
           <button className="btn btn-ghost min-h-12 w-full" onClick={() => begin("libre")}>
             Parler librement à Jarvis
           </button>
+          {gemini && (
+            <button className="min-h-11 text-[13px] text-muted underline-offset-4 hover:underline" onClick={() => setClassic((c) => !c)} aria-pressed={classic}>
+              {classic ? "Mode classique (tour par tour) · revenir au direct" : "Conversation en direct · passer en mode classique"}
+            </button>
+          )}
         </div>
       </div>
     );

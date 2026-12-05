@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   type ClassSlot,
   type Homework,
+  type Memory,
   type PushSub,
   type Settings,
   type SleepLog,
@@ -45,6 +46,9 @@ export interface Store {
   addHomework(x: Omit<Homework, "id">): Promise<void>;
   setHomeworkDone(id: string, done: boolean): Promise<void>;
   deleteHomework(id: string): Promise<void>;
+  listMemories(): Promise<Memory[]>;
+  addMemory(x: Omit<Memory, "id">): Promise<void>;
+  deleteMemory(id: string): Promise<void>;
 }
 
 // Integrations may add a prefix (e.g. STORAGE_POSTGRES_URL), so look for any matching name.
@@ -131,6 +135,7 @@ const TABLES: Record<string, string> = {
   todos: "create table if not exists todos (id text primary key, title text not null, done boolean not null default false, created timestamptz not null)",
   homework:
     "create table if not exists homework (id text primary key, subject text not null, title text not null, due date not null, done boolean not null default false)",
+  memories: "create table if not exists memories (id text primary key, text text not null, created timestamptz not null)",
 };
 
 async function ensureSchema(s: postgres.Sql) {
@@ -251,6 +256,13 @@ const pgStore: Store = {
   addHomework: (x) => q(async (s) => void (await s`insert into homework ${s({ id: randomUUID(), ...x })}`)),
   setHomeworkDone: (id, done) => q(async (s) => void (await s`update homework set done = ${done} where id = ${id}`)),
   deleteHomework: (id) => q(async (s) => void (await s`delete from homework where id = ${id}`)),
+  listMemories: () =>
+    q(async (s) => {
+      const rows = await s`select * from memories order by created`;
+      return rows.map((r) => ({ id: r.id, text: r.text, created: iso(r.created) }));
+    }),
+  addMemory: (x) => q(async (s) => void (await s`insert into memories ${s({ id: randomUUID(), ...x })}`)),
+  deleteMemory: (id) => q(async (s) => void (await s`delete from memories where id = ${id}`)),
 };
 
 // ---------- Local JSON file ----------
@@ -264,6 +276,7 @@ type FileDb = {
   slots?: ClassSlot[];
   todos?: Todo[];
   homework?: Homework[];
+  memories?: Memory[];
 };
 
 const FILE = path.join(process.cwd(), ".data", "jarvis.json");
@@ -349,6 +362,11 @@ const fileStore: Store = {
       if (h) h.done = done;
     }),
   deleteHomework: (id) => edit((db) => void (db.homework = (db.homework ?? []).filter((x) => x.id !== id))),
+  async listMemories() {
+    return [...((await load()).memories ?? [])].sort((a, b) => a.created.localeCompare(b.created));
+  },
+  addMemory: (x) => edit((db) => void (db.memories = [...(db.memories ?? []), { id: randomUUID(), ...x }])),
+  deleteMemory: (id) => edit((db) => void (db.memories = (db.memories ?? []).filter((x) => x.id !== id))),
 };
 
 // Never hang forever on the database: fail after 15 s with a clear message.
