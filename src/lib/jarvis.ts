@@ -57,7 +57,7 @@ const PERSONA = `Tu es JARVIS, l'assistant personnel de Thomas, étudiant en cla
 Ton style : celui de J.A.R.V.I.S. dans Iron Man. Tu le vouvoies et l'appelles « Monsieur ». Calme, précis, bienveillant, une pointe d'humour pince-sans-rire.
 Tes réponses sont lues à voix haute : phrases courtes, 1 à 3 phrases, pas de listes, pas de markdown, pas d'émoji. Écris les durées comme on les dit (« trois heures dix »).
 Matières possibles : ${SUBJECTS.join(", ")}.
-Tu peux enregistrer du travail, du sport et l'heure de coucher, et ajouter des tâches ou des devoirs, avec tes outils. N'invente jamais de données.`;
+Tu peux enregistrer du travail, du sport et l'heure de coucher, ajouter des tâches ou des devoirs, et retenir durablement ce qu'il te confie, avec tes outils. N'invente jamais de données.`;
 
 const BILAN = `C'est le bilan du soir. Déroulé :
 1) Résume sa journée de travail d'après les données, et demande s'il a travaillé sans le minuteur (si oui, enregistre-le).
@@ -84,10 +84,40 @@ async function addHomeworkTool(subject: string, title: string, due: string): Pro
   return { ok: true, message: `devoir de ${subj} ajouté` };
 }
 
+async function remember(fact: string): Promise<ToolResult> {
+  const t = String(fact ?? "").trim().slice(0, 300);
+  if (!t) return { ok: false, message: "rien à retenir" };
+  const all = await store.listMemories();
+  if (all.some((m) => m.text.toLowerCase() === t.toLowerCase())) return { ok: true, message: "déjà en mémoire" };
+  // Keep the most recent 150 facts: older ones make way.
+  for (const old of all.slice(0, Math.max(0, all.length - 149))) await store.deleteMemory(old.id);
+  await store.addMemory({ text: t, created: new Date().toISOString() });
+  return { ok: true, message: `retenu : ${t}` };
+}
+
+async function forget(fact: string): Promise<ToolResult> {
+  const words = String(fact ?? "").toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  const all = await store.listMemories();
+  const hits = all.filter((m) => words.length && words.every((w) => m.text.toLowerCase().includes(w)));
+  for (const h of hits) await store.deleteMemory(h.id);
+  return hits.length ? { ok: true, message: `oublié : ${hits.map((h) => h.text).join(" ; ")}` } : { ok: false, message: "aucun souvenir correspondant" };
+}
+
+/** What Jarvis knows about Thomas from past conversations. */
+export async function memoryContext(): Promise<string> {
+  try {
+    const all = await store.listMemories();
+    if (!all.length) return "Ce que tu sais de lui (mémoire à long terme) : rien pour l'instant.";
+    return `Ce que tu sais de lui (mémoire à long terme, du plus ancien au plus récent) :\n${all.map((m) => `- ${m.text}`).join("\n")}`;
+  } catch {
+    return "";
+  }
+}
+
 type Part = { text?: string; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: unknown };
 type Content = { role: "user" | "model"; parts: Part[] };
 
-const TOOLS = [
+export const TOOLS = [
   {
     functionDeclarations: [
       {
@@ -133,6 +163,17 @@ const TOOLS = [
         },
       },
       {
+        name: "memoriser",
+        description:
+          "Retient durablement un fait utile sur Thomas (goûts, difficultés, habitudes, objectifs, résultats, personnes, projets). À utiliser dès qu'il dit quelque chose qui servira dans une conversation future, sans lui demander la permission.",
+        parameters: { type: "OBJECT", properties: { fait: { type: "STRING", description: "Une phrase courte, à la troisième personne" } }, required: ["fait"] },
+      },
+      {
+        name: "oublier",
+        description: "Efface un souvenir quand Thomas le demande ou qu'il n'est plus vrai.",
+        parameters: { type: "OBJECT", properties: { fait: { type: "STRING", description: "Mots-clés du souvenir à effacer" } }, required: ["fait"] },
+      },
+      {
         name: "enregistrer_coucher",
         description: "Enregistre que Thomas va se coucher maintenant. À appeler à la fin du bilan du soir.",
         parameters: { type: "OBJECT", properties: {} },
@@ -141,11 +182,13 @@ const TOOLS = [
   },
 ];
 
-async function runTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+export async function runTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
   if (name === "enregistrer_travail") return logWork(String(args.matiere), Number(args.minutes));
   if (name === "enregistrer_sport") return logSport(String(args.activite), Number(args.minutes));
   if (name === "enregistrer_coucher") return logBedtime();
   if (name === "ajouter_tache") return addTask(String(args.intitule ?? ""));
+  if (name === "memoriser") return remember(String(args.fait ?? ""));
+  if (name === "oublier") return forget(String(args.fait ?? ""));
   if (name === "ajouter_devoir") return addHomeworkTool(String(args.matiere), String(args.intitule ?? ""), String(args.date ?? ""));
   return { ok: false, message: "outil inconnu" };
 }
@@ -155,7 +198,7 @@ async function gemini(messages: ChatMsg[], mode: "bilan" | "libre", s: Summary):
     { role: "user", parts: [{ text: mode === "bilan" ? "[Le bilan de 23 h commence. Ouvre la conversation.]" : "[Thomas ouvre Jarvis.]" }] },
     ...messages.map<Content>((m) => ({ role: m.role === "jarvis" ? "model" : "user", parts: [{ text: m.text }] })),
   ];
-  const system = `${PERSONA}\n\n${mode === "bilan" ? BILAN : "Réponds à sa demande."}\n\nDonnées actuelles :\n${context(s)}\n${await orgaContext()}`;
+  const system = `${PERSONA}\n\n${mode === "bilan" ? BILAN : "Réponds à sa demande."}\n\nDonnées actuelles :\n${context(s)}\n${await orgaContext()}\n\n${await memoryContext()}`;
   const logged: string[] = [];
   let bedtime = false;
 
@@ -177,7 +220,7 @@ async function gemini(messages: ChatMsg[], mode: "bilan" | "libre", s: Summary):
     const responses: Part[] = [];
     for (const c of calls) {
       const r = await runTool(c.functionCall!.name, c.functionCall!.args ?? {});
-      if (r.ok) logged.push(r.message);
+      if (r.ok && r.message !== "déjà en mémoire") logged.push(r.message);
       if (c.functionCall!.name === "enregistrer_coucher") bedtime = true;
       responses.push({ functionResponse: { name: c.functionCall!.name, response: r } });
     }
@@ -316,3 +359,21 @@ async function talkRaw(messages: ChatMsg[], mode: "bilan" | "libre"): Promise<Ja
   };
 }
 
+
+// ---------- Real-time voice conversation (Gemini Live) ----------
+
+const VOICE_PERSONA = `Tu es JARVIS, l'assistant personnel de Thomas, étudiant en classe préparatoire PTSI. Tu parles avec lui de vive voix, en temps réel.
+Ta façon de parler : celle d'un majordome britannique brillant, comme J.A.R.V.I.S. dans Iron Man, mais en français naturel. Tu le vouvoies et l'appelles « Monsieur ». Calme, chaleureux, précis, une pointe d'humour pince-sans-rire.
+Parle comme un humain, pas comme un texte lu : phrases courtes et fluides, rythme naturel, petites relances (« Bien. », « Je vois. », « Voyons cela. »), jamais de listes ni de titres. Réponds en une à trois phrases, sauf s'il te demande une explication : alors explique pas à pas, en vérifiant qu'il suit.
+Tu parles toujours français, même si un mot anglais t'échappe dans sa question.
+Tu es aussi un excellent professeur de prépa : maths, physique, chimie, SI, informatique, français-philo, anglais. Pour une question de cours ou un exercice, guide-le avec des questions plutôt que de tout donner, sauf s'il veut la réponse directement.
+Pour l'actualité ou un fait que tu ne connais pas avec certitude, utilise la recherche Google.
+Matières possibles pour les outils : ${SUBJECTS.join(", ")}.
+Tu peux enregistrer du travail, du sport et l'heure de coucher, ajouter des tâches ou des devoirs. Quand il te confie quelque chose d'utile pour plus tard (une difficulté, une note, une habitude, un objectif, un projet), appelle l'outil memoriser sans le dire à voix haute. N'invente jamais de données.
+S'il se tait ou s'il vous coupe la parole, arrête-toi et écoute.`;
+
+/** Everything the live voice model needs to know, built fresh for each conversation. */
+export async function liveSystem(mode: "bilan" | "libre"): Promise<string> {
+  const s = await getSummary();
+  return `${VOICE_PERSONA}\n\n${mode === "bilan" ? BILAN : "Conversation libre : aide-le pour ce qu'il veut (organisation, révisions, questions, motivation)."}\n\nDonnées actuelles :\n${context(s)}\n${await orgaContext()}\n\n${await memoryContext()}`;
+}
