@@ -4270,6 +4270,500 @@ render = function(){ const r = _renderIh.apply(this, arguments); requestAnimatio
 const _refreshTodoIh = refreshTodo;
 refreshTodo = function(focusIso){ const g = document.querySelector(".td-grid"), sl = g ? g.scrollLeft : 0; _refreshTodoIh(focusIso); const g2 = document.querySelector(".td-grid"); if (g2) g2.scrollLeft = sl; };
 
+/* ================= EXPÉDITION : ta mémoire est ton altitude ================= */
+/* Chaque chapitre est un sommet réel. L'altitude vient de la probabilité de rappel de chaque carte :
+   elle monte quand on révise, redescend la nuit quand on oublie. Météo = retard, O₂ = énergie du jour. */
+const EXP_MASSIFS = {
+  mb: {n: "Massif du Mont-Blanc", base: 1035, baseN: "Les Houches", peaks: [["Tour Ronde", 3792], ["Aiguille du Chardonnet", 3824], ["Aiguille du Midi", 3842], ["Aiguille d'Argentière", 3901], ["Les Droites", 4000], ["Dent du Géant", 4013], ["Aiguille de Bionnassay", 4052], ["Aiguille Verte", 4122], ["Grandes Jorasses", 4208], ["Mont Blanc du Tacul", 4248], ["Dôme du Goûter", 4304], ["Mont Maudit", 4465], ["Mont Blanc", 4808]]},
+  ecr: {n: "Massif des Écrins", base: 1713, baseN: "La Bérarde", peaks: [["Olan", 3564], ["Les Bans", 3669], ["Roche Faurio", 3730], ["Pic Coolidge", 3775], ["Le Râteau", 3809], ["Pic Sans Nom", 3913], ["Mont Pelvoux", 3946], ["Ailefroide", 3954], ["La Meije", 3983], ["Dôme des Écrins", 4015], ["Barre des Écrins", 4102]]},
+  val: {n: "Alpes valaisannes", base: 1608, baseN: "Zermatt", peaks: [["Allalinhorn", 4027], ["Strahlhorn", 4190], ["Rimpfischhorn", 4199], ["Alphubel", 4206], ["Grand Combin", 4314], ["Dent Blanche", 4357], ["Cervin", 4478], ["Täschhorn", 4491], ["Weisshorn", 4506], ["Lyskamm", 4527], ["Dom", 4545], ["Mont Rose", 4634]]},
+  van: {n: "Massif de la Vanoise", base: 1418, baseN: "Pralognan", peaks: [["Pointe de la Réchasse", 3212], ["Aiguille de Péclet", 3561], ["Dôme de Chasseforêt", 3586], ["Grande Motte", 3653], ["Dent Parrachée", 3697], ["Mont Pourri", 3779], ["Grande Casse", 3855]]},
+  obe: {n: "Oberland bernois", base: 1034, baseN: "Grindelwald", peaks: [["Wetterhorn", 3692], ["Eiger", 3967], ["Gross Fiescherhorn", 4049], ["Schreckhorn", 4078], ["Mönch", 4107], ["Jungfrau", 4158], ["Aletschhorn", 4193], ["Finsteraarhorn", 4274]]},
+  dol: {n: "Dolomites", base: 1224, baseN: "Cortina", peaks: [["Tre Cime", 2999], ["Piz Boè", 3152], ["Sassolungo", 3181], ["Civetta", 3220], ["Antelao", 3264], ["Marmolada", 3343]]},
+  pyr: {n: "Pyrénées", base: 1365, baseN: "Gavarnie", peaks: [["Pic du Midi d'Ossau", 2884], ["Balaïtous", 3144], ["Vignemale", 3298], ["Mont Perdu", 3355], ["Posets", 3375], ["Aneto", 3404]]}
+};
+const EXP_HUTS = {"Mont Blanc": [["Nid d'Aigle", 2372], ["Tête Rousse", 3167], ["Refuge du Goûter", 3817], ["Abri Vallot", 4362]]};
+const EXP_WX = {sun: "Grand beau", cloud: "Nuageux", storm: "Tempête"};
+ICONS.mountain = '<path d="M2.5 20 9 8.5l3.6 6 2.4-3.6L21.5 20z"/><path d="m7.4 11.3 1.6 1.4 1.4-1.6"/>';
+ICONS.rope = '<path d="M5 20c3-1 3-5 7-6s4-5 7-9"/><circle cx="19" cy="5" r="1.6"/><circle cx="5" cy="20" r="1.6"/>';
+ICONS.cloud = '<path d="M7 18h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.4A3.4 3.4 0 0 0 7 18z"/>';
+ICONS.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+ICONS.storm = '<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.4A3.4 3.4 0 0 0 7 15z"/><path d="m12 15-2 4h3l-2 3"/>';
+ICONS.o2 = '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>';
+ICONS.axe = '<path d="M14 3l7 7M17 6 6 17l-2 4 4-2L19 8"/>';
+ICONS.binoc = '<circle cx="7" cy="15" r="3.5"/><circle cx="17" cy="15" r="3.5"/><path d="M9 12l1-6h4l1 6"/>';
+ICONS.tent = '<path d="M3 20 12 5l9 15zM12 20v-6"/>';
+ICONS.gauge = '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/>';
+ICONS.bridge = '<path d="M3 16c4-6 14-6 18 0M3 16v3M21 16v3M8 12.5V16M12 11.5V16M16 12.5V16"/>';
+
+function expMeta(){
+  if (!S.meta.exp) S.meta.exp = {};
+  const e = S.meta.exp;
+  e.peaks = e.peaks || {}; e.best = e.best || {}; e.log = e.log || []; e.snap = e.snap || {}; e.biv = e.biv || []; e.ponts = e.ponts || {};
+  return e;
+}
+function expMassifKey(subject){
+  const s = (subject || "").toLowerCase();
+  if (/math/.test(s)) return "mb";
+  if (/phys/.test(s)) return "ecr";
+  if (/chim/.test(s)) return "van";
+  if (/angl|engl|voc|langue|lv1|lv2/.test(s)) return "val";
+  if (/(^|\W)si(\W|$)|ingé|industri|méca/.test(s)) return "obe";
+  if (/info|python|algo/.test(s)) return "dol";
+  return "pyr";
+}
+function expChapters(){
+  const ds = [...S.decks.values()], cnt = {};
+  for (const c of S.cards.values()) cnt[c.deckId] = (cnt[c.deckId] || 0) + 1;
+  return ds.filter(d => cnt[d.id] && !ds.some(o => o !== d && o.name.startsWith(d.name + "::")))
+    .map(d => ({deck: d, subject: d.name.split("::")[0], n: cnt[d.id]}));
+}
+function expEnsure(){
+  const e = expMeta(), chs = expChapters(), bySub = {};
+  let changed = false;
+  chs.forEach(ch => (bySub[ch.subject] = bySub[ch.subject] || []).push(ch));
+  for (const [sub, list] of Object.entries(bySub)){
+    const mk = expMassifKey(sub), P = EXP_MASSIFS[mk].peaks;
+    const used = new Set(list.map(ch => e.peaks[ch.deck.id]).filter(p => p && p.m === mk).map(p => p.i + "/" + (p.r || 0)));
+    list.filter(ch => !e.peaks[ch.deck.id] || e.peaks[ch.deck.id].m !== mk).sort((a, b) => b.n - a.n).forEach(ch => {
+      for (let r = 0; r < 9; r++){
+        let i = P.length - 1; while (i >= 0 && used.has(i + "/" + r)) i--;
+        if (i >= 0){ used.add(i + "/" + r); e.peaks[ch.deck.id] = {m: mk, i, r}; changed = true; break; }
+      }
+    });
+  }
+  if (changed) saveMeta();
+  return chs;
+}
+function expPeak(deckId){
+  const p = expMeta().peaks[deckId]; if (!p || !EXP_MASSIFS[p.m]) return null;
+  const M = EXP_MASSIFS[p.m], [name, top] = M.peaks[p.i] || M.peaks[M.peaks.length - 1];
+  return {name: name + (p.r ? " " + ["", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][p.r] : ""), top, base: M.base, baseN: M.baseN, massif: M.n, mk: p.m, huts: !p.r && EXP_HUTS[name] || null};
+}
+function expCamps(pk){
+  const f = a => (a - pk.base) / (pk.top - pk.base);
+  const list = pk.huts ? pk.huts.map(([n, a]) => ({n, a, f: f(a)})) : [["Camp I", .35], ["Camp II", .6], ["Camp III", .8]].map(([n, x]) => ({n, f: x, a: Math.round(pk.base + (pk.top - pk.base) * x)}));
+  return list.concat([{n: "Sommet", a: pk.top, f: 1}]);
+}
+/* probabilité de se souvenir aujourd'hui (0,9 le jour où la carte est due) */
+function expR(c, today){
+  if (c.state === 0) return 0;
+  if (c.state === 1) return .35;
+  if (c.state === 3) return .5;
+  const ivl = Math.max(1, c.ivl || 1);
+  const last = c.lastAt ? dayNum(c.lastAt) : (c.dueDay != null ? c.dueDay - ivl : today);
+  return Math.pow(.9, Math.max(0, today - last) / ivl);
+}
+function expStat(deckId, today = dayNum()){
+  let sum = 0, n = 0, due = 0, over = 0, nw = 0, mat = 0;
+  const leech = [], fc = [0, 0, 0, 0, 0, 0, 0], P = (S.meta.exp && S.meta.exp.ponts) || {};
+  for (const c of S.cards.values()){
+    if (c.deckId !== deckId || c.susp) continue;
+    n++; sum += expR(c, today);
+    if (c.state === 0) nw++;
+    else if (c.state === 2){ const dd = c.dueDay ?? today; if (dd <= today) due++; if (dd < today) over++; if (c.ivl >= 21) mat++; const k = Math.max(0, dd - today); if (k < 7) fc[k]++; }
+    else { due++; fc[0]++; }
+    if ((c.lapses || 0) >= 4 && !(P[c.id] && (c.lapses || 0) <= (P[c.id].lapses ?? 99))) leech.push(c);
+  }
+  const m = n ? sum / n : 0, prog = Math.min(1, m / .9), pk = expPeak(deckId);
+  const alt = pk ? Math.round(pk.base + (pk.top - pk.base) * prog) : 0;
+  const camps = pk ? expCamps(pk) : [];
+  let ci = -1; camps.forEach((k, i) => { if (prog >= k.f - 1e-9) ci = i; });
+  return {n, m, prog, alt, pk, camps, ci, next: camps[ci + 1] || null, due, over, nw, mat, leech, fc, wx: over > 15 ? "storm" : due > 0 ? "cloud" : "sun"};
+}
+function expSnap(deckId, alt){
+  const e = expMeta(), t = dayNum(), s = e.snap[deckId];
+  if (!s){ e.snap[deckId] = {d: t, start: alt, last: alt, night: 0}; saveMeta(); return {night: 0, today: 0}; }
+  if (s.d !== t){ e.snap[deckId] = {d: t, start: alt, last: alt, night: alt - s.last}; saveMeta(); return {night: alt - s.last, today: 0}; }
+  if (s.last !== alt){ s.last = alt; saveMeta(); }
+  return {night: s.night || 0, today: alt - s.start};
+}
+function expO2(){ const d = S.meta.days[dayKey(dayNum())] || {}; return Math.max(0, 100 - ((d.nw || 0) * 3 + Math.max(0, (d.n || 0) - (d.nw || 0)) + (d.again || 0))); }
+function expAcclim(){ const s = streak(); return {day: Math.min(10, s), quota: 5 + 2 * Math.min(10, s), streak: s}; }
+const expFmt = v => Math.round(v).toLocaleString("fr-FR");
+const expSigned = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + expFmt(Math.abs(v)) + " m";
+
+/* le bivouac protège la série un jour par semaine */
+const _streakExp = streak;
+streak = function(){
+  const days = S.meta.days || {}, biv = new Set((S.meta.exp && S.meta.exp.biv) || []);
+  const ok = d => (days[dayKey(d)] && days[dayKey(d)].n) || biv.has(dayKey(d));
+  let s = 0, d = dayNum(); if (!ok(d)) d--;
+  while (ok(d)){ s++; d--; }
+  return s;
+};
+
+/* ---------- dessins ---------- */
+function expProfile(st, deckId, W = 320, H = 150){
+  const pk = st.pk; let seed = 0; for (const ch of String(deckId)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const pts = [[0, 0]]; for (let i = 1; i < 11; i++) pts.push([i / 11 + (rnd() - .5) * .04, Math.min(1, Math.pow(i / 11, .85) + (rnd() - .5) * .07)]); pts.push([1, 1]);
+  pts.sort((a, b) => a[0] - b[0]); for (let i = 1; i < pts.length; i++) pts[i][1] = Math.max(pts[i][1], pts[i - 1][1] - .03);
+  pts[pts.length - 1][1] = 1;
+  const X = x => +(x * (W - 12) + 6).toFixed(1), Y = f => +(H - 14 - f * (H - 34)).toFixed(1);
+  const atF = f => { for (let i = 1; i < pts.length; i++) if (pts[i][1] >= f) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return x0 + (x1 - x0) * (y1 === y0 ? 0 : (f - y0) / (y1 - y0)); } return 1; };
+  const line = pts.map(([x, f]) => `${X(x)},${Y(f)}`).join(" ");
+  const meX = atF(st.prog), done = pts.filter(([x]) => x <= meX).map(([x, f]) => `${X(x)},${Y(f)}`).concat([`${X(meX)},${Y(st.prog)}`]).join(" ");
+  const camps = st.camps.map((k, i) => { const x = X(atF(k.f)), y = Y(k.f), up = (st.camps.length - 1 - i) % 2 === 0;
+    const tx = up ? x - 9 : x + 9, a = up ? "end" : "start", y1 = up ? y - 7 : y + 15, y2 = up ? y + 4 : y + 26;
+    return `<g><circle cx="${x}" cy="${y}" r="4.5" class="${i <= st.ci ? "ex-cp on" : "ex-cp"}"/><text x="${tx}" y="${y1}" text-anchor="${a}" class="ex-tl">${esc(k.n)}</text><text x="${tx}" y="${y2}" text-anchor="${a}" class="ex-ts">${expFmt(k.a)} m</text></g>`; }).join("");
+  const clouds = st.wx === "sun" ? "" : (st.wx === "storm" ? [[.5, 1.05, 46, 12], [.64, 1.12, 40, 11], [.36, .98, 34, 10], [.78, 1.16, 30, 9]] : [[.52, 1.06, 32, 9], [.66, 1.12, 24, 7]]).map(([x, f, rx, ry]) => `<ellipse cx="${X(x)}" cy="${Y(f)}" rx="${rx}" ry="${ry}" class="ex-cloud ${st.wx}"/>`).join("");
+  return `<svg class="ex-prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profil de la voie : ${expFmt(st.alt)} m sur ${expFmt(pk.top)} m">
+    <path d="M${pts.map(([x, f]) => `${X(x)} ${Y(f)}`).join(" L")} L${W - 6} ${H} L6 ${H} Z" class="ex-area"/>
+    <polyline points="${line}" class="ex-route"/><polyline points="${done}" class="ex-done"/>${camps}${clouds}
+    <circle cx="${X(meX)}" cy="${Y(st.prog)}" r="11" class="ex-halo"/><circle cx="${X(meX)}" cy="${Y(st.prog)}" r="5.5" class="ex-me"/>
+    <text x="${X(meX) - 14}" y="${Y(st.prog) + 4}" text-anchor="end" class="ex-tme">Toi</text></svg>`;
+}
+function expPanorama(list, focusId){
+  const W = 360, H = 190, B = 182, n = list.length, tops = list.map(x => x.st.pk.top);
+  const lo = Math.min(...tops), hi = Math.max(...tops);
+  const xs = list.map((_, i) => n === 1 ? W / 2 : 34 + i * (W - 68) / (n - 1));
+  const hs = tops.map(t => 58 + (hi === lo ? .75 : (t - lo) / (hi - lo)) * 76);
+  const ws = list.map(() => Math.max(48, Math.min(96, (W - 40) / Math.max(1, n) * .95)));
+  let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  const far = (amp, base, step) => { let d = `M0 ${B}`, v = .6; for (let x = 0; x <= W; x += step){ v = Math.max(.15, Math.min(1, v + (rnd() - .5) * .55)); d += ` L${x} ${(base - amp * v).toFixed(1)}`; } return d + ` L${W} ${B} Z`; };
+  const shape = (cx, h, w) => {
+    const top = B - h, L = cx - w, R = cx + w;
+    const p = [[L, B], [cx - w * .62, B - h * .38], [cx - w * .42, B - h * .48], [cx - w * .2, B - h * .8], [cx - w * .1, B - h * .76], [cx, top], [cx + w * .14, B - h * .86], [cx + w * .3, B - h * .7], [cx + w * .46, B - h * .74], [cx + w * .7, B - h * .36], [R, B]];
+    return p.map(q => q.map(v => +v.toFixed(1)).join(",")).join(" ");
+  };
+  const order = list.map((x, i) => i).sort((a, b) => hs[a] - hs[b]);
+  const peaks = order.map(i => {
+    const x = list[i], id = x.deck.id, cx = xs[i], h = hs[i], w = ws[i], top = B - h, st = x.st, foc = id === focusId;
+    const fy = B - h * st.prog;
+    const wx = st.wx === "sun" ? "" : `<g class="ex-pwx ${st.wx}" transform="translate(${cx - 10} ${top - 28}) scale(.8)">${ICONS[st.wx === "storm" ? "storm" : "cloud"]}</g>`;
+    const flag = st.prog >= 1 ? `<path d="M${cx} ${top} V${top - 16} h10 l-3 3 3 3 h-10" class="ex-flag"/>` : "";
+    return `<g class="ex-peak${foc ? " foc" : ""}"><clipPath id="exc${i}"><polygon points="${shape(cx, h, w)}"/></clipPath>
+      <polygon points="${shape(cx, h, w)}" class="ex-mtn"/>
+      <rect x="${cx - w}" y="${fy}" width="${w * 2}" height="${B - fy}" clip-path="url(#exc${i})" class="ex-fill"/>
+      <polygon points="${cx - w * .2},${B - h * .8} ${cx - w * .1},${B - h * .76} ${cx},${top} ${cx + w * .14},${B - h * .86} ${cx + w * .06},${B - h * .82} ${cx - w * .02},${B - h * .9} ${cx - w * .12},${B - h * .8}" class="ex-snow"/>
+      <line x1="${cx}" y1="${B}" x2="${cx}" y2="${fy}" class="ex-gl"/><circle cx="${cx}" cy="${fy}" r="${foc ? 6 : 3.6}" class="ex-dot"/>${flag}${wx}
+      <rect x="${cx - w * .55}" y="${top - 30}" width="${w * 1.1}" height="${B - top + 30}" fill="transparent" data-exp-peak="${id}" style="cursor:pointer"><title>${esc(st.pk.name)} · ${esc(leafName(x.deck))}</title></rect></g>`;
+  }).join("");
+  const f = list.findIndex(x => x.deck.id === focusId), fx = Math.min(W - 60, Math.max(60, xs[f])), ftop = B - hs[f];
+  const label = f >= 0 ? `<text x="${fx}" y="${Math.max(13, ftop - (list[f].st.wx === "sun" ? 10 : 34))}" text-anchor="middle" class="ex-plabel">${esc(list[f].st.pk.name)} · ${expFmt(list[f].st.alt)} m</text>` : "";
+  return `<svg class="ex-pano" viewBox="0 0 ${W} ${H}" role="img" aria-label="Le massif : un sommet par chapitre, rempli jusqu'à ton altitude">
+    <path d="${far(70, B - 20, 18)}" class="ex-far1"/><path d="${far(48, B - 8, 13)}" class="ex-far2"/>${peaks}${label}
+    <line x1="0" y1="${B}" x2="${W}" y2="${B}" class="ex-base"/></svg>`;
+}
+/* ---------- écran Expédition ---------- */
+function renderExpedition(){
+  const chs = expEnsure(), e = expMeta();
+  if (!chs.length){
+    app.innerHTML = `<div class="page-h"><div class="grow"><h1>Expédition</h1><p class="sub">Ajoute un paquet et quelques cartes : chaque chapitre deviendra un sommet.</p></div></div>`;
+    return;
+  }
+  const subjects = [...new Set(chs.map(c => c.subject))];
+  const all = chs.map(c => ({...c, st: expStat(c.deck.id)}));
+  let init = false; all.forEach(x => { if (e.best[x.deck.id] == null){ e.best[x.deck.id] = x.st.ci; init = true; } }); if (init) saveMeta();
+  const dueBy = s => all.filter(x => x.subject === s).reduce((a, x) => a + x.st.due, 0);
+  const sub = view.expSub && subjects.includes(view.expSub) ? view.expSub : [...subjects].sort((a, b) => dueBy(b) - dueBy(a))[0];
+  const list = all.filter(x => x.subject === sub).sort((a, b) => a.st.pk.top - b.st.pk.top);
+  const f = list.find(x => x.deck.id === view.expDeck) || [...list].sort((a, b) => (b.st.due - a.st.due) || (b.st.pk.top - a.st.pk.top))[0];
+  const st = f.st, pk = st.pk, dl = expSnap(f.deck.id, st.alt), o2 = expO2(), ac = expAcclim();
+  const best = e.best[f.deck.id] ?? -1, buried = best > st.ci ? st.camps[best] : null;
+  const fcMax = Math.max(1, ...st.fc);
+  const week = e.log.filter(x => x.d > dayNum() - 7);
+  const wkUp = week.reduce((a, x) => a + (x.up || 0), 0), wkDown = week.reduce((a, x) => a + (x.down || 0), 0);
+  const nRev = Object.values(S.meta.days || {}).reduce((a, d) => a + (d.n || 0), 0);
+  const anyCamp = Object.values(e.best).some(v => v >= 0), anySummit = all.some(x => x.st.prog >= 1);
+  const pioletReady = !e.piolet || dayNum() - e.piolet >= 7, bivToday = e.biv.includes(dayKey(dayNum()));
+  const bivReady = !e.biv.some(k => dayNum() - Math.round(new Date(k).getTime() / DAY) < 7);
+  const gear = [
+    {id: "piolet", icon: "axe", n: "Piolet", d: "Étale le retard du chapitre sur 3 jours, une fois par semaine.", ok: anyCamp, lock: "Atteins un premier camp", act: pioletReady && st.over ? "Utiliser" : pioletReady ? "Prêt" : "Recharge"},
+    {id: "corde", icon: "rope", n: "Corde fixe", d: "Révise les 10 cartes les plus fragiles du chapitre, avant une colle.", ok: ac.streak >= 3 || nRev >= 150, lock: "3 jours d'affilée", act: "Réviser"},
+    {id: "bivouac", icon: "tent", n: "Bivouac", d: "Un jour de repos qui ne casse pas ta série, une fois par semaine.", ok: ac.streak >= 5 || e.biv.length > 0, lock: "5 jours d'affilée", act: bivToday ? "Posé" : bivReady ? "Poser" : "Recharge"},
+    {id: "jumelles", icon: "binoc", n: "Jumelles", d: "La météo des 30 prochains jours, chapitre par chapitre.", ok: anySummit || nRev >= 400, lock: "Un sommet ou 400 révisions", act: "Regarder"},
+    {id: "altimetre", icon: "gauge", n: "Altimètre", d: "L'altitude et la mémoire de tous tes chapitres.", ok: nRev >= 100, lock: "100 révisions", act: "Ouvrir"}
+  ];
+  const nextTxt = st.next ? `Prochain camp : ${esc(st.next.n)}, ${expSigned(st.next.a - st.alt)}` : "Sommet atteint : plante ton drapeau";
+  const kc = deckCounts(f.deck), go_ = kc.n + kc.l + kc.r;
+  const logRows = e.log.slice(0, 5).map(x => { const d = S.decks.get(x.deck), p = d && expPeak(x.deck); return `<li><span class="ex-ld">${capFirst(fmtDate(x.d, {weekday: "short", day: "numeric", month: "short"}))}</span><span class="ex-lp">${esc(p ? p.name : "Sommet")}<small>${esc(d ? leafName(d) : "")} · ${plural(x.n, "carte")}</small></span><b class="${(x.up || 0) - (x.down || 0) >= 0 ? "up" : "down"}">${expSigned((x.up || 0) - (x.down || 0))}</b></li>`; }).join("");
+  app.innerHTML = `<div class="ex">
+    <header class="ex-top">
+      <div><span class="cap">${esc(pk.massif)} · ${esc(sub)}</span><h1>Expédition</h1></div>
+      <div class="ex-pills"><span class="ex-pill" title="Oxygène : ton énergie du jour">${ic("o2")}O₂ ${o2} %</span></div>
+    </header>
+    ${subjects.length > 1 ? `<div class="ex-subs" role="tablist" aria-label="Massifs">${subjects.map(s => `<button role="tab" aria-selected="${s === sub}" data-exp-sub="${esc(s)}">${esc(s)}<small>${esc(EXP_MASSIFS[expMassifKey(s)].n)}</small></button>`).join("")}</div>` : ""}
+    <div class="ex-grid">
+      <div class="ex-col">
+        <section class="panel ex-panel ex-pano-box">${expPanorama(list, f.deck.id)}<p class="ex-hint">Un sommet par chapitre. Touche une montagne pour la viser.</p></section>
+        <section class="panel ex-panel ex-focus">
+          <div class="ex-fh"><div><span class="cap">${esc(pk.name)} · ${esc(leafName(f.deck))}</span>
+            <div class="ex-alt"><span class="num">${expFmt(st.alt)}</span><span class="u">m</span><span class="of">/ ${expFmt(pk.top)}</span></div>
+            <span class="ex-delta">${dl.today ? expSigned(dl.today) + " aujourd'hui" : "Pas encore monté aujourd'hui"}${dl.night ? ` · ${expSigned(dl.night)} cette nuit${dl.night < 0 ? ", le temps d'oublier" : ""}` : ""}</span></div>
+            <span class="ex-wx ${st.wx}">${ic(st.wx === "storm" ? "storm" : st.wx === "cloud" ? "cloud" : "sun")}${EXP_WX[st.wx]}</span></div>
+          ${expProfile(st, f.deck.id)}
+          <div class="ex-foot"><span>${esc(pk.baseN)} · ${expFmt(pk.base)} m</span><span>${nextTxt}</span></div>
+          ${buried ? `<p class="ex-alert">${ic("alert")}<span>${buried.n === "Sommet" ? `<b>Le sommet t'échappe.</b> Tu avais planté ton drapeau à ${expFmt(buried.a)} m : quelques révisions pour y remonter.` : `<b>${esc(buried.n)} enseveli.</b> Tu étais monté jusqu'à ${expFmt(buried.a)} m : remonte pour le dégager.`}</span></p>` : ""}
+          ${st.over > 15 ? `<div class="ex-alert storm">${ic("alert")}<span><b>Risque d'avalanche.</b> ${plural(st.over, "carte")} en retard sur ce sommet. Sauvetage : ${Math.min(20, st.over)} cartes pour stabiliser la pente.</span><button class="btn sm" data-exp="rescue">Lancer le sauvetage</button></div>` : ""}
+          ${st.leech.length ? `<div class="ex-alert">${ic("bridge")}<span><b>${plural(st.leech.length, "crevasse")}.</b> ${st.leech.length > 1 ? "Des cartes ratées" : "Une carte ratée"} 4 fois ou plus. Pose un pont de neige : une phrase pour t'en souvenir.</span><button class="btn sm" data-exp="bridge">Poser un pont</button></div>` : ""}
+          <div class="ex-go"><button class="btn primary" data-exp="go">${ic("play")}${go_ ? `Partir en course · ${plural(go_, "carte")}` : "Course libre sur ce sommet"}</button><span class="ex-cost">≈ ${Math.max(1, Math.round(go_ * .45))} min · ${Math.min(100, st.due + st.nw * 3)} % d'O₂</span></div>
+        </section>
+      </div>
+      <div class="ex-col">
+        <div class="ex-tiles">
+          <section class="panel ex-panel ex-tile"><span class="cap">Météo</span><div class="ex-fc">${st.fc.map((v, i) => `<span title="${plural(v, "carte")}"><i style="height:${Math.round(4 + v / fcMax * 34)}px" class="${i === 0 && st.over > 15 ? "storm" : ""}"></i><small>${i ? capFirst(fmtDate(dayNum() + i, {weekday: "narrow"})) : "Auj."}</small></span>`).join("")}</div><small class="ex-tsub">${st.due ? `${st.due} ${st.due > 1 ? "cartes dues" : "carte due"}` + (st.over ? ` dont ${st.over} en retard` : "") : "Aucune carte due : fenêtre idéale"}</small></section>
+          <section class="panel ex-panel ex-tile"><span class="cap">Acclimatation</span><b class="ex-tv">Jour ${ac.day}</b><small class="ex-tsub">${ac.quota} nouvelles cartes / jour conseillées</small></section>
+          <section class="panel ex-panel ex-tile"><span class="cap">Oxygène</span><b class="ex-tv">${o2} %</b><small class="ex-tsub">${o2 < 20 ? "Zone de fatigue : redescends" : "Nouvelle 3 %, révision 1 %"}</small></section>
+        </div>
+        <section class="panel ex-panel"><div class="ex-sh"><span class="cap">Les autres sommets</span><span class="faint">${plural(list.length, "chapitre")}</span></div>
+          <div class="ex-peaks">${list.slice().reverse().map(x => `<button class="ex-pk${x.deck.id === f.deck.id ? " on" : ""}" data-exp-peak="${x.deck.id}"><span class="ex-pkn">${esc(x.st.pk.name)}<small>${esc(leafName(x.deck))}</small></span><span class="ex-pkb"><i style="width:${Math.round(x.st.prog * 100)}%"></i></span><span class="ex-pka">${expFmt(x.st.alt)} m ${ic(x.st.wx === "storm" ? "storm" : x.st.wx === "cloud" ? "cloud" : "sun")}</span></button>`).join("")}</div></section>
+        <section class="panel ex-panel"><div class="ex-sh"><span class="cap">Carnet de course</span><span class="faint">7 jours : <b class="up">${expSigned(wkUp)}</b>${wkDown ? ` · <b class="down">${expSigned(-wkDown)}</b>` : ""}</span></div>
+          ${logRows ? `<ul class="ex-log">${logRows}</ul>` : `<p class="faint" style="margin:6px 0 0">Ta première course s'inscrira ici.</p>`}</section>
+        <section class="panel ex-panel"><div class="ex-sh"><span class="cap">Matériel</span><span class="faint">gagné en montant, jamais acheté</span></div>
+          <div class="ex-gear">${gear.map(g => `<div class="ex-g${g.ok ? "" : " off"}"><span class="ex-gi">${ic(g.icon)}</span><span class="ex-gt"><b>${g.n}</b><small>${g.ok ? g.d : "Se débloque : " + g.lock}</small></span>${g.ok ? `<button class="btn sm" data-gear="${g.id}" ${/Recharge|Posé|Prêt/.test(g.act) ? "disabled" : ""}>${g.act}</button>` : ""}</div>`).join("")}</div></section>
+      </div>
+    </div>
+  </div>`;
+  $$("[data-exp-sub]").forEach(b => b.onclick = () => { view.expSub = b.dataset.expSub; view.expDeck = null; render(); });
+  $$("[data-exp-peak]").forEach(b => b.addEventListener("click", () => { view.expDeck = b.dataset.expPeak; render(); }));
+  const act = a => $(`[data-exp="${a}"]`);
+  if (act("go")) act("go").onclick = () => { if (go_) startStudy(f.deck); else extraSession(f.deck, "all"); };
+  if (act("rescue")) act("rescue").onclick = () => expCustom(f.deck, c => c.state === 2 && c.dueDay < dayNum(), (a, b) => a.dueDay - b.dueDay, 20, `Sauvetage · ${pk.name}`);
+  if (act("bridge")) act("bridge").onclick = () => expBridges(f.deck, st.leech);
+  $$("[data-gear]").forEach(b => b.onclick = () => expGear(b.dataset.gear, f, st));
+}
+function expCustom(deck, keep, sort, max, title){
+  const cs = [...S.cards.values()].filter(c => c.deckId === deck.id && !c.susp && keep(c)).sort(sort).slice(0, max);
+  if (!cs.length){ toast("Aucune carte concernée sur ce sommet."); return; }
+  startStudy(deck, {custom: cs.map(c => c.id), title});
+}
+function expGear(id, f, st){
+  const e = expMeta(), today = dayNum();
+  if (id === "piolet"){
+    const over = [...S.cards.values()].filter(c => c.deckId === f.deck.id && !c.susp && c.state === 2 && c.dueDay < today).sort((a, b) => a.dueDay - b.dueDay);
+    if (!over.length){ toast("Aucun retard sur ce sommet : garde ton piolet."); return; }
+    confirmModal("Utiliser le piolet", `<p>Les ${plural(over.length, "carte")} en retard de <b>${esc(st.pk.name)}</b> seront réparties sur aujourd'hui, demain et après-demain. Ton acclimatation est préservée.</p>`, "Répartir", () => {
+      over.forEach((c, i) => put("cards", {...c, dueDay: today + (i % 3)}));
+      e.piolet = today; saveMeta(); toast("Retard réparti sur 3 jours."); render();
+    });
+  } else if (id === "corde"){
+    expCustom(f.deck, c => c.state !== 0, (a, b) => expR(a, today) - expR(b, today), 10, `Corde fixe · ${st.pk.name}`);
+  } else if (id === "bivouac"){
+    if (!e.biv.includes(dayKey(today))){ e.biv = e.biv.concat(dayKey(today)).slice(-20); saveMeta(); toast("Bivouac posé : ta série est protégée aujourd'hui."); render(); }
+  } else if (id === "jumelles"){
+    const chs = expChapters(), days = Array.from({length: 30}, () => 0);
+    for (const c of S.cards.values()) if (!c.susp && c.state === 2 && chs.some(x => x.deck.id === c.deckId)){ const k = Math.max(0, (c.dueDay ?? today) - today); if (k < 30) days[k]++; }
+    const mx = Math.max(1, ...days);
+    modal({title: "Jumelles · 30 jours", wide: true, body: `<p class="hint" style="margin:0 0 12px">Cartes dues chaque jour, tous chapitres confondus. Les jours calmes sont tes fenêtres pour attaquer un nouveau chapitre.</p>
+      <div class="ex-fc big">${days.map((v, i) => `<span title="${capFirst(fmtDate(today + i, {weekday: "long", day: "numeric", month: "long"}))} : ${plural(v, "carte")}"><i style="height:${Math.round(4 + v / mx * 90)}px" class="${v > mx * .66 ? "storm" : ""}"></i><small>${i % 5 ? "" : fmtDate(today + i, {day: "numeric"})}</small></span>`).join("")}</div>`});
+  } else if (id === "altimetre"){
+    const rows = expChapters().map(c => ({c, st: expStat(c.deck.id)})).sort((a, b) => b.st.prog - a.st.prog);
+    modal({title: "Altimètre", wide: true, body: `<div class="ex-alti">${rows.map(({c, st}) => `<div><span><b>${esc(st.pk.name)}</b><small>${esc(pretty(c.deck.name))}</small></span><span class="num">${expFmt(st.alt)} m</span><span class="num">${Math.round(st.m * 100)} %</span><span title="${EXP_WX[st.wx]}">${ic(st.wx === "storm" ? "storm" : st.wx === "cloud" ? "cloud" : "sun")}</span></div>`).join("")}</div>
+      <p class="hint" style="margin:12px 0 0">Mémoire = probabilité moyenne de te souvenir de chaque carte aujourd'hui. 90 % de mémoire = le sommet.</p>`});
+  }
+}
+async function expMnemonic(front, back){
+  const prompt = `Tu aides un élève de classe préparatoire à retenir une carte de révision qu'il rate souvent.\nRecto : « ${front} »\nVerso : « ${back} »\nPropose 3 phrases mnémotechniques en français, de moins de 20 mots chacune, faciles à retenir et exactes sur le fond. Réponds uniquement avec un objet JSON : {"ponts":["…","…","…"]}`;
+  if (gemKey()){ const o = await geminiJSON(prompt); return (o && o.ponts) || []; }
+  const r = await fetch(POLL, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model: "openai", messages: [{role: "user", content: prompt}], response_format: {type: "json_object"}})});
+  if (!r.ok) throw new Error("Sherpa ne répond pas pour le moment : réessaie dans une minute.");
+  const j = await r.json(), o = parseJSON(((j.choices || [])[0] || {}).message?.content);
+  return (o && o.ponts) || [];
+}
+function expBridges(deck, leech){
+  const e = expMeta(), strip = s => String(s || "").replace(/\s+/g, " ").trim();
+  const items = leech.slice(0, 6).map(c => ({c, n: S.notes.get(c.noteId)})).filter(x => x.n);
+  const m = modal({title: "Crevasses · ponts de neige", wide: true, body: `<p class="hint" style="margin:0 0 12px">Une phrase courte, une image, un jeu de mots : ce qui t'aidera à ne plus tomber dans le piège. Le pont s'ajoute au verso de la carte.</p>
+    ${items.map(({c, n}, i) => `<div class="ex-br" data-br="${i}"><div class="ex-brq" data-brq="${i}"></div>${e.ponts[c.id] ? `<p class="ex-ok">${ic("check")}Pont posé : « ${esc(e.ponts[c.id].t)} »</p>` : ""}
+      <label class="field"><span>Ton pont de neige</span><textarea rows="2" data-brt="${i}" placeholder="Ex. : « Du lent vers le rapide, passé l'angle limite, la lumière fait demi-tour. »"></textarea></label>
+      <div class="row-end"><span class="faint" data-brs="${i}"></span><button class="btn sm" data-bra="${i}">${ic("spark")}Sherpa propose</button><button class="btn sm primary" data-brv="${i}">Poser le pont</button></div></div>`).join("")}`});
+  items.forEach(({c, n}, i) => {
+    const q = $(`[data-brq="${i}"]`, m.el), f = cardFaces(c);
+    setMath(q, `<div class="ex-brf">${f.q}</div><div class="ex-brb">${f.a}</div>`);
+    $(`[data-bra="${i}"]`, m.el).onclick = async ev => {
+      const b = ev.currentTarget, s = $(`[data-brs="${i}"]`, m.el); b.disabled = true; s.textContent = "Sherpa réfléchit…";
+      try { const ps = await expMnemonic(strip(n.front), strip(n.back)); if (!ps.length) throw new Error("Pas d'idée cette fois : réessaie.");
+        s.innerHTML = ""; const box = document.createElement("div"); box.className = "ex-sug";
+        box.innerHTML = ps.slice(0, 3).map((p, k) => `<button class="btn sm quiet" data-sug="${k}">${esc(p)}</button>`).join(""); b.closest(".ex-br").appendChild(box);
+        $$("[data-sug]", box).forEach(x => x.onclick = () => { $(`[data-brt="${i}"]`, m.el).value = ps[+x.dataset.sug]; });
+      } catch(err){ s.textContent = (err && err.message) || "Sherpa ne répond pas."; } finally { b.disabled = false; }
+    };
+    $(`[data-brv="${i}"]`, m.el).onclick = () => {
+      const t = $(`[data-brt="${i}"]`, m.el).value.trim(); if (!t){ toast("Écris d'abord ton pont de neige."); return; }
+      saveNote({...n, back: (n.back || "") + `\n\n**Pont de neige** : ${t}`});
+      e.ponts[c.id] = {t, d: dayNum(), reps: c.reps || 0, lapses: c.lapses || 0}; saveMeta();
+      toast("Pont posé : il apparaît au verso de la carte."); m.close(); render();
+    };
+  });
+}
+
+/* ---------- pendant la révision : altimètre, dénivelé, camps ---------- */
+function expGainChip(delta, st, camp){
+  const el = document.createElement("div"); el.className = "ex-gain" + (delta < 0 ? " down" : "") + (camp ? " camp" : "");
+  el.setAttribute("role", "status");
+  el.innerHTML = camp ? `${ic("flag")}<span><b>${camp.n === "Sommet" ? `Sommet atteint : ${esc(st.pk.name)}` : `Camp atteint : ${esc(camp.n)}`}</b><small>${expFmt(camp.a)} m${camp.n === "Sommet" ? " · plante ton drapeau" : " · " + esc(st.pk.name)}</small></span>` : `<b>${expSigned(delta)}</b><small>${expFmt(st.alt)} m</small>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add("out"), camp ? 2600 : 1300);
+  setTimeout(() => el.remove(), camp ? 3200 : 1800);
+}
+const _answerExp = answer;
+answer = function(ease){
+  const card = session && session.shown && session.card, did = card && card.deckId;
+  let before = null;
+  try { if (did){ expEnsure(); before = expPeak(did) ? expStat(did) : null; } } catch(err){ before = null; }
+  _answerExp(ease);
+  if (!before) return;
+  try {
+    const after = expStat(did), delta = after.alt - before.alt, e = expMeta();
+    if (!session.expKey) session.expKey = Date.now();
+    let en = e.log.find(x => x.k === session.expKey);
+    if (!en){ en = {k: session.expKey, d: dayNum(), deck: did, n: 0, up: 0, down: 0}; e.log.unshift(en); e.log = e.log.slice(0, 120); }
+    if (en.deck !== did) en.deck = did;
+    en.n++; if (delta >= 0) en.up += delta; else en.down += -delta;
+    session.expUp = (session.expUp || 0) + delta; session.expLast = {deck: did, alt: after.alt, name: after.pk.name};
+    const best = e.best[did] ?? -1; let camp = null;
+    if (after.ci > best && after.ci >= 0){ e.best[did] = after.ci; camp = after.camps[after.ci]; }
+    expSnap(did, after.alt); saveMeta();
+    if (delta || camp) expGainChip(delta, after, camp);
+    if (!session.card) renderStudy();
+  } catch(err){ console.warn(err); }
+};
+const _renderStudyExp = renderStudy;
+renderStudy = function(){
+  _renderStudyExp();
+  try {
+    if (view.name !== "study" || !session) return;
+    const st0 = $(".study"); if (!st0) return;
+    if (!session.card){
+      if (session.expLast && session.expUp){
+        const box = document.createElement("p"); box.className = "ex-end";
+        box.innerHTML = `${ic("mountain")}<span><b>${expSigned(session.expUp)}</b> sur ${esc(session.expLast.name)} · tu es à ${expFmt(session.expLast.alt)} m</span>`;
+        const h = $(".study .today-panel > div"); if (h) h.after(box);
+      }
+      return;
+    }
+    const did = session.card.deckId; expEnsure(); if (!expPeak(did)) return;
+    const st = expStat(did), nx = st.next;
+    const bar = document.createElement("div"); bar.className = "ex-strip";
+    bar.innerHTML = `${ic("mountain")}<span class="ex-sn">${esc(st.pk.name)}</span><span class="ex-sa num">${expFmt(st.alt)} m</span><span class="ex-sb"><i style="width:${Math.round(st.prog * 100)}%"></i>${st.camps.slice(0, -1).map(k => `<em style="left:${Math.round(k.f / 1 * 100)}%"></em>`).join("")}</span><span class="ex-sx">${nx ? `${esc(nx.n)} ${expSigned(nx.a - st.alt)}` : "Sommet"}</span>`;
+    const p = $(".study .progress"); if (p) p.after(bar);
+  } catch(err){ console.warn(err); }
+};
+
+/* ---------- navigation, rendu, contexte de Sherpa ---------- */
+NAV.splice(1, 0, {id: "expedition", label: "Expédition", short: "Expédition", icon: "mountain"});
+(function(){ const i = TABS.findIndex(t => t.id === "browse"); const it = {id: "expedition", label: "Expédition", short: "Expédition", icon: "mountain"}; if (i >= 0) TABS.splice(i, 1, it); else TABS.splice(1, 0, it); })();
+const _renderExp = render;
+render = function(){
+  if (view.name === "expedition" && S.ready){ document.body.classList.remove("studying"); renderNav(); try { renderExpedition(); } catch(err){ console.error(err); app.innerHTML = `<div class="panel panel-b"><p>Expédition indisponible : ${esc(err.message || err)}</p></div>`; } return; }
+  return _renderExp();
+};
+const _ctxTextExp = ctxText;
+ctxText = function(){
+  let s = _ctxTextExp();
+  try {
+    expEnsure();
+    const top = expChapters().map(c => ({c, st: expStat(c.deck.id)})).sort((a, b) => b.st.due - a.st.due || b.st.prog - a.st.prog).slice(0, 5);
+    if (top.length) s += `\nEXPÉDITION (chaque chapitre est un sommet ; l'altitude = la mémoire réelle de l'élève, elle baisse quand il oublie) :\n` + top.map(({c, st}) => `- ${leafName(c.deck)} = ${st.pk.name} (${st.pk.massif}) : ${expFmt(st.alt)} m sur ${expFmt(st.pk.top)} m, météo ${EXP_WX[st.wx].toLowerCase()}, ${st.due} cartes dues${st.leech.length ? `, ${st.leech.length} crevasse(s)` : ""}`).join("\n") + `\nOxygène du jour : ${expO2()} %.`;
+  } catch(e){}
+  return s;
+};
+(function(){ const st = document.createElement("style"); st.textContent = `
+.ex{display:flex;flex-direction:column;gap:14px}
+.ex-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.ex-top h1{margin:4px 0 0;font-size:34px;letter-spacing:-.03em}
+.ex-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600}
+.ex-pill .i{width:14px;height:14px}
+.ex-subs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.ex-subs::-webkit-scrollbar{display:none}
+.ex-subs button{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;min-height:44px}
+.ex-subs button small{font-size:11px;font-weight:500;color:var(--ink-3)}
+.ex-subs button[aria-selected="true"]{background:var(--ink);color:var(--bg,#fff);border-color:var(--ink)}
+[data-theme="glass"] .ex-subs button[aria-selected="true"]{color:#13213a}
+.ex-subs button[aria-selected="true"] small{color:inherit;opacity:.7}
+.ex-grid{display:grid;gap:14px}
+@media (min-width:1000px){.ex-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}}
+.ex-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ex-panel{padding:16px}
+.ex-pano{width:100%;height:auto;display:block}
+.ex-far1{fill:color-mix(in srgb,var(--ink) 6%,transparent)}.ex-far2{fill:color-mix(in srgb,var(--ink) 9%,transparent)}
+.ex-mtn{fill:color-mix(in srgb,var(--surface,#223) 70%,transparent);stroke:var(--ink);stroke-opacity:.6;stroke-width:1.1;stroke-linejoin:round}
+.ex-peak.foc .ex-mtn{stroke-opacity:1;stroke-width:1.6}
+.ex-gl{stroke:var(--ink);stroke-opacity:.35;stroke-width:1;stroke-dasharray:2 3}
+.ex-base{stroke:var(--ink);stroke-opacity:.3}
+.ex-fill{fill:color-mix(in srgb,var(--ink) 26%,transparent)}
+.ex-peak.foc .ex-fill{fill:color-mix(in srgb,var(--accent) 55%,transparent)}
+.ex-snow{fill:var(--ink);opacity:.9}
+.ex-dot{fill:var(--ink);stroke:var(--surface,#000);stroke-width:1.5}
+.ex-peak.foc .ex-dot{fill:var(--accent);stroke:var(--ink);stroke-width:2}
+.ex-flag{fill:#ffd27a;stroke:#ffd27a;stroke-width:1.5}
+.ex-pwx{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ex-pwx.storm{stroke:#ffb08a}
+.ex-plabel{fill:var(--ink);font-size:11px;font-weight:700}
+.ex-hint{margin:6px 0 0;font-size:12px;color:var(--ink-3)}
+.ex-fh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ex-alt{display:flex;align-items:baseline;gap:6px;margin-top:4px}
+.ex-alt .num{font-size:52px;font-weight:300;letter-spacing:-.05em;line-height:1}
+.ex-alt .u{font-size:18px;font-weight:600}.ex-alt .of{font-size:15px;color:var(--ink-3)}
+.ex-delta{display:block;margin-top:4px;font-size:13px;color:var(--ink-2)}
+.ex-wx{display:inline-flex;align-items:center;gap:6px;flex:none;padding:6px 11px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:600}
+.ex-wx .i{width:15px;height:15px}.ex-wx.storm{border-color:#ffb08a;color:#ffb08a}
+.ex-prof{width:100%;height:auto;display:block;margin:10px 0 4px;overflow:visible}
+.ex-area{fill:color-mix(in srgb,var(--ink) 9%,transparent)}
+.ex-route{fill:none;stroke:var(--ink);stroke-opacity:.5;stroke-width:1.6;stroke-dasharray:3 4;stroke-linejoin:round}
+.ex-done{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.ex-cp{fill:var(--surface,#223);stroke:var(--ink);stroke-width:1.5}.ex-cp.on{fill:var(--ink)}
+.ex-tl{fill:var(--ink);font-size:10px;font-weight:700}.ex-ts{fill:var(--ink-2);font-size:9px}
+.ex-cloud{fill:#e9eef8;opacity:.55}.ex-cloud.storm{fill:#c9d2e2;opacity:.82}
+.ex-halo{fill:color-mix(in srgb,var(--accent) 35%,transparent)}
+.ex-me{fill:var(--accent);stroke:var(--ink);stroke-width:2}
+.ex-tme{fill:var(--ink);font-size:11px;font-weight:800}
+.ex-foot{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--ink-2);flex-wrap:wrap}
+.ex-alert{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 0;padding:10px 12px;border-radius:14px;border:1px solid var(--line);font-size:13px;line-height:1.45}
+.ex-alert>span{flex:1 1 200px}.ex-alert .i{width:18px;height:18px;flex:none}
+.ex-alert.storm{border-color:#ffb08a}.ex-alert.storm .i{color:#ffb08a}
+.ex-go{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.ex-go .btn.primary{min-height:48px;padding:0 22px;font-size:15px}
+.ex-cost{font-size:12px;color:var(--ink-3)}
+.ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ex-tile{padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ex-tv{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.ex-tsub{font-size:11px;color:var(--ink-3);line-height:1.35}
+.ex-fc{display:flex;align-items:flex-end;gap:4px;height:52px}
+.ex-fc span{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px}
+.ex-fc i{display:block;width:100%;max-width:14px;border-radius:4px;background:var(--ink);opacity:.85}.ex-fc i.storm{background:#ffb08a}
+.ex-fc small{font-size:9px;color:var(--ink-3)}
+.ex-fc.big{height:130px;gap:3px}.ex-fc.big i{max-width:18px}
+.ex-sh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.ex-peaks{display:flex;flex-direction:column;gap:6px}
+.ex-pk{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:12px;border:1px solid transparent;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-height:44px}
+.ex-pk.on{border-color:var(--line);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.ex-pkn{display:flex;flex-direction:column;font-size:13px;font-weight:600;min-width:0}.ex-pkn small{font-size:11px;font-weight:400;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-pkb{height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent);overflow:hidden}.ex-pkb i{display:block;height:100%;background:var(--ink);border-radius:3px}
+.ex-pka{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}.ex-pka .i{width:14px;height:14px}
+.ex-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ex-log li{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.ex-ld{color:var(--ink-3);font-size:12px}.ex-lp{display:flex;flex-direction:column;min-width:0}.ex-lp small{color:var(--ink-3);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up{color:var(--good,#8fe3b0)}.down{color:#ffb08a}
+.ex-gear{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.ex-g{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.ex-g.off{opacity:.55}
+.ex-gi{width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 12%,transparent)}.ex-gi .i{width:19px;height:19px}
+.ex-gt{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}.ex-gt b{font-size:13px}.ex-gt small{font-size:11px;color:var(--ink-3);line-height:1.35}
+.ex-alti{display:flex;flex-direction:column;gap:2px}.ex-alti>div{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 20px;gap:12px;align-items:center;font-size:13px;padding:8px 0;border-bottom:1px solid var(--line-2)}
+.ex-alti b,.ex-alti small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ex-alti .num{text-align:right;white-space:nowrap}.ex-alti .i{width:18px;height:18px;opacity:.8}
+.ex-alti span:first-child{display:flex;flex-direction:column}.ex-alti small{color:var(--ink-3);font-size:11px}
+.ex-br textarea{font:inherit;font-size:14px}.ex-br{padding:12px 0;border-bottom:1px solid var(--line-2);display:flex;flex-direction:column;gap:8px}.ex-brf{font-weight:600}.ex-brb{color:var(--ink-2);font-size:14px}
+.ex-sug{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.ex-sug .btn{white-space:normal;text-align:left;height:auto;min-height:36px;padding:6px 10px}
+.ex-ok{display:flex;gap:6px;align-items:center;margin:0;font-size:13px;color:var(--good,#8fe3b0)}
+.ex-strip{display:flex;align-items:center;gap:10px;margin:8px 0 4px;padding:8px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-size:13px}
+.ex-strip .i{width:16px;height:16px;flex:none}
+.ex-sn{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34%;min-width:0}.ex-sa{font-weight:600;white-space:nowrap;flex:none}
+.ex-sb{position:relative;flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent);min-width:40px}
+.ex-sb i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink)}
+.ex-sb em{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink);opacity:.55}
+.ex-sx{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.ex-end{display:flex;align-items:center;gap:8px;justify-content:center;margin:0;font-size:15px}.ex-end .i{width:18px;height:18px}
+.ex-gain{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:999px;background:rgba(22,34,52,.9);color:#fff;border:1px solid rgba(143,227,176,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 14px 40px -16px rgba(0,0,0,.6);animation:exIn .28s ease-out;transition:opacity .4s,transform .4s;pointer-events:none}
+.ex-gain b{font-size:16px;color:#a8eec4}.ex-gain small{font-size:12px;opacity:.85}.ex-gain span{display:flex;flex-direction:column}
+.ex-gain.down{border-color:rgba(255,176,138,.8)}.ex-gain.down b{color:#ffc9ae}
+.ex-gain.camp{border-color:#ffd27a;padding:12px 18px}.ex-gain.camp b{color:#ffe3a8;font-size:15px}.ex-gain.camp .i{width:22px;height:22px;color:#ffd27a}
+.ex-gain.out{opacity:0;transform:translate(-50%,-8px)}
+@keyframes exIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion: reduce){.ex-gain{animation:none;transition:none}}
+@media (max-width:700px){.ex-top h1{font-size:30px}.ex-alt .num{font-size:46px}.ex-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ex-tile{padding:10px}.ex-tv{font-size:19px}.ex-gear{grid-template-columns:1fr}}
+`; document.head.appendChild(st); })();
+
 boot();
 })();
 </script>
