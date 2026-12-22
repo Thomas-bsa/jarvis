@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Altitude — l'app de révision pensée pour la prépa</title>
+<meta name="description" content="Cartes de révision à répétition espacée, planning automatique et assistant vocal, dans une seule app pour la prépa. Sur iPhone et sur Mac.">
+<meta name="theme-color" content="#4a6383">
+<meta property="og:title" content="Altitude — l'app de révision pensée pour la prépa">
+<meta property="og:description" content="Tes cartes, ton planning et ton assistant de révision. Essai gratuit 7 jours.">
+<meta property="og:image" content="app/img/montagne.jpg">
+<link rel="icon" href="app/icon-192.png">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+<style>
+:root{--ink:#fff;--ink2:rgba(255,255,255,.84);--ink3:rgba(255,255,255,.66);--glass:rgba(28,41,60,.46);--line:rgba(255,255,255,.22)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:16px/1.55 Inter,system-ui,-apple-system,sans-serif;color:var(--ink);background:#4a6383;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(18,32,54,.15),rgba(14,24,40,.55)),url(app/img/montagne.jpg) center/cover no-repeat}
+@media (max-width:700px){body::before{background:linear-gradient(180deg,rgba(18,32,54,.15),rgba(14,24,40,.55)),url(app/img/montagne-portrait.jpg) center top/cover no-repeat}}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:24px;-webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 60px -30px rgba(5,15,30,.6)}
+nav.top{display:flex;align-items:center;justify-content:space-between;padding:calc(18px + env(safe-area-inset-top,0px)) 0 18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:-.03em;text-decoration:none}
+.brand i{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+.brand svg{width:24px;height:24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border-radius:14px;font:600 15.5px Inter,system-ui,sans-serif;text-decoration:none;border:1px solid var(--line);background:rgba(255,255,255,.12);color:#fff;cursor:pointer;white-space:nowrap}
+.btn.primary{background:#fff;color:#1b2a40;border-color:#fff}
+.btn.sm{height:40px;padding:0 16px;font-size:14px}
+header.hero{padding:56px 0 40px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+h1{margin:12px 0 0;font-size:64px;line-height:.98;letter-spacing:-.045em;font-weight:600;text-shadow:0 2px 30px rgba(10,25,45,.35)}
+h1 em{font-style:normal;color:rgba(255,255,255,.6)}
+.lead{font-size:19px;color:var(--ink2);max-width:540px;margin:18px 0 26px;text-shadow:0 1px 16px rgba(10,25,45,.4)}
+.ctas{display:flex;gap:10px;flex-wrap:wrap}
+.note{margin-top:12px;font-size:13px;color:var(--ink3)}
+.phone{justify-self:center;width:300px;aspect-ratio:300/620;border-radius:46px;padding:10px;background:rgba(10,16,26,.55);border:1px solid rgba(255,255,255,.25);box-shadow:0 40px 90px -30px rgba(0,0,0,.6)}
+.phone img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:37px;display:block;background:#55708f}
+section{padding:34px 0}
+h2{font-size:38px;line-height:1.05;letter-spacing:-.035em;font-weight:600;margin:0 0 8px}
+h2 em{font-style:normal;color:rgba(255,255,255,.6)}
+.sub{color:var(--ink2);margin:0 0 24px;max-width:620px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.feat{padding:22px}
+.feat .ic{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.16);display:grid;place-items:center;margin-bottom:14px}
+.feat .ic svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.feat h3{margin:0 0 6px;font-size:17px;letter-spacing:-.01em}
+.feat p{margin:0;color:var(--ink2);font-size:14.5px}
+.shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:none}
+.shots::-webkit-scrollbar{display:none}
+.shots figure{margin:0;flex:0 0 240px;scroll-snap-align:start}
+.shots img{width:100%;aspect-ratio:9/19.5;object-fit:cover;object-position:top;border-radius:28px;border:1px solid var(--line);display:block;background:#55708f}
+.shots figcaption{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
+.price{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:30px;align-items:center}
+.amount{font-size:64px;font-weight:300;letter-spacing:-.05em;line-height:1}
+.amount small{display:block;margin-top:8px;font-size:18px;color:var(--ink2);font-weight:500;letter-spacing:0}
+.check{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.check li{display:flex;gap:10px;align-items:flex-start;color:var(--ink2)}
+.check li::before{content:"";flex:none;width:18px;height:18px;margin-top:3px;border-radius:6px;background:rgba(255,255,255,.9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12l4 4 8-8' fill='none' stroke='%231b2a40' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+details{padding:18px 20px;border-radius:18px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);margin-bottom:10px}
+summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:14px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";flex:none;color:var(--ink3);font-weight:400}
+details[open] summary::after{content:"–"}
+details p{margin:10px 0 0;color:var(--ink2);font-size:15px}
+footer{padding:30px 0 calc(40px + env(safe-area-inset-bottom,0px));color:var(--ink3);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:900px){header.hero{grid-template-columns:1fr;padding-top:20px}.grid{grid-template-columns:1fr 1fr}.price{grid-template-columns:1fr}h1{font-size:50px}.phone{width:260px}}
+@media (max-width:560px){h1{font-size:44px}.lead{font-size:17px}.grid{grid-template-columns:1fr}h2{font-size:31px}.ctas .btn{flex:1 1 100%}.amount{font-size:54px}nav.top .btn{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="En-tête">
+    <a class="brand" href="./"><i><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 37 L19 14 L27 26 L32 19 L43 37" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Altitude</a>
+    <a class="btn sm" href="app/">Ouvrir l'app</a>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <span class="eyebrow">Pour les classes prépa</span>
+      <h1>Révise moins.<br><em>Retiens plus.</em></h1>
+      <p class="lead">Altitude réunit tes cartes de révision, ton planning et un assistant vocal dans une seule app. Les cartes reviennent au bon moment, ta semaine s'organise toute seule.</p>
+      <div class="ctas">
+        <a class="btn primary" href="app/">Essayer 7 jours gratuitement</a>
+        <a class="btn" href="#prix" data-buy>Acheter · 14,99 €</a>
+      </div>
+      <p class="note">Sans compte, sans abonnement. Tes données restent sur ton appareil.</p>
+    </div>
+    <div class="phone"><img src="img/ecran-accueil.jpg" alt="L'écran d'accueil d'Altitude sur iPhone : cartes du jour, série et session de révision"></div>
+  </header>
+
+  <section aria-labelledby="f-t">
+    <h2 id="f-t">Tout ce qu'il faut pour <em>tenir le rythme.</em></h2>
+    <p class="sub">Conçue par un étudiant en prépa, pour les khôlles, les DS et les longues semaines.</p>
+    <div class="grid">
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="13" height="14" rx="2"/><path d="M8 3h10a2 2 0 0 1 2 2v12"/></svg></div><h3>Répétition espacée</h3><p>Chaque carte revient juste avant que tu l'oublies. Tu notes ta réponse, Altitude calcule le reste.</p></article>
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg></div><h3>Questions de colle</h3><p>Énoncés, démonstrations, formules : écris-les en LaTeX, ils s'affichent proprement, même sur iPhone.</p></article>
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><h3>Planning automatique</h3><p>Dis ce que tu as à faire (DM, colle, DS) : tes séances se placent seules dans la semaine.</p></article>
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><h3>Sherpa, ton assistant</h3><p>Parle-lui à voix haute : il note tes devoirs, réorganise ta journée et te fait le point.</p></article>
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div><h3>To do de la semaine</h3><p>Une colonne par jour, cochée en un geste. Tu vois tout de suite ce qu'il reste.</p></article>
+      <article class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></svg></div><h3>iPhone et Mac</h3><p>Installe-la sur ton écran d'accueil : plein écran, hors ligne, rapide. Aucune installation compliquée.</p></article>
+    </div>
+  </section>
+
+  <section aria-labelledby="s-t">
+    <h2 id="s-t">Un coup d'œil, <em>et tu sais quoi faire.</em></h2>
+    <p class="sub">Le design « verre et montagne » garde l'essentiel au premier plan.</p>
+    <div class="shots">
+      <figure><img src="img/ecran-accueil.jpg" alt="Accueil d'Altitude" loading="lazy"><figcaption>L'accueil</figcaption></figure>
+      <figure><img src="img/ecran-carte.jpg" alt="Une carte de révision avec une formule" loading="lazy"><figcaption>Une carte</figcaption></figure>
+      <figure><img src="img/ecran-paquets.jpg" alt="La liste des paquets" loading="lazy"><figcaption>Tes paquets</figcaption></figure>
+      <figure><img src="img/ecran-todo.jpg" alt="La to do de la semaine" loading="lazy"><figcaption>Ta semaine</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="prix" aria-labelledby="p-t">
+    <div class="glass price">
+      <div>
+        <h2 id="p-t">Une fois, <em>pour toute ta prépa.</em></h2>
+        <div class="amount">14,99 € <small>paiement unique</small></div>
+        <p class="note">Essai gratuit de 7 jours, sans carte bancaire.</p>
+      </div>
+      <div>
+        <ul class="check">
+          <li>Toutes les fonctionnalités, sans abonnement</li>
+          <li>Jusqu'à 3 appareils (iPhone, iPad, Mac)</li>
+          <li>Mises à jour incluses</li>
+          <li>Tes données restent chez toi, rien n'est revendu</li>
+        </ul>
+        <div class="ctas" style="margin-top:22px">
+          <a class="btn primary" href="#prix" data-buy>Acheter Altitude</a>
+          <a class="btn" href="app/">Essayer d'abord</a>
+        </div>
+        <p class="note" id="buy-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="q-t">
+    <h2 id="q-t">Questions <em>fréquentes</em></h2>
+    <details><summary>Faut-il créer un compte ?</summary><p>Non. Tu ouvres l'app et tu commences. Après l'achat, tu reçois un code d'accès par e-mail, que tu entres une seule fois sur chaque appareil.</p></details>
+    <details><summary>Où sont stockées mes cartes ?</summary><p>Sur ton appareil, dans l'app. Rien n'est envoyé sur un serveur. Tu peux exporter une sauvegarde à tout moment.</p></details>
+    <details><summary>Est-ce que ça marche hors connexion ?</summary><p>Oui pour les révisions et le planning. L'assistant vocal a besoin d'internet pour comprendre tes demandes.</p></details>
+    <details><summary>Je viens d'Anki, je peux garder mes cartes ?</summary><p>Oui : dans Anki, exporte ton paquet en « Notes en texte brut », puis importe le fichier dans Altitude. Tu peux aussi ranger tes cours en PDF à côté de chaque chapitre.</p></details>
+    <details><summary>Ça marche sur Android ?</summary><p>Oui, dans Chrome : ouvre l'app puis « Ajouter à l'écran d'accueil ».</p></details>
+  </section>
+
+  <footer>
+    <span>Altitude · fait en prépa, pour la prépa.</span>
+    <span>© 2026 Altitude</span>
+  </footer>
+</div>
+<script>
+/* Lien d'achat : à renseigner quand la page Gumroad existe */
+const BUY_URL = "";
+document.querySelectorAll("[data-buy]").forEach(a => { if (BUY_URL){ a.href = BUY_URL; a.target = "_blank"; a.rel = "noopener"; } else a.addEventListener("click", () => { const n = document.getElementById("buy-note"); if (n) n.textContent = "La vente ouvre très bientôt. En attendant, profite de l'essai gratuit."; }); });
+</script>
+</body>
+</html>
