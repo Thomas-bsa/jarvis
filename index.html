@@ -3930,13 +3930,14 @@ async function syncSleep(interactive = true){
   } finally { sleepBusy = false; refreshSleepCard(); }
 }
 function lastNight(){ const ns = SLEEP.nights || []; if (!ns.length) return null; const n = ns[ns.length - 1]; return dayOfIso(n.date) >= realToday() - 1 ? n : null; }
+function sleepEnd(){ const ns = SLEEP.nights || [], last = ns[ns.length - 1]; if (!last) return realToday(); const d = dayOfIso(last.date); return d >= realToday() - 6 ? realToday() : d; }
 function sleepWeek(){
-  const out = []; const by = new Map((SLEEP.nights || []).map(n => [n.date, n]));
-  for (let i = 6; i >= 0; i--){ const iso = isoDay(realToday() - i); out.push({iso, n: by.get(iso) || null, lbl: capFirst(fmtDate(realToday() - i, {weekday: "narrow"}))}); }
+  const out = [], by = new Map((SLEEP.nights || []).map(n => [n.date, n])), end = sleepEnd();
+  for (let i = 6; i >= 0; i--){ const iso = isoDay(end - i); out.push({iso, n: by.get(iso) || null, lbl: capFirst(fmtDate(end - i, {weekday: "narrow"}))}); }
   return out;
 }
 function sleepStats(days = 7){
-  const ns = (SLEEP.nights || []).filter(n => dayOfIso(n.date) > realToday() - days);
+  const end = sleepEnd(), ns = (SLEEP.nights || []).filter(n => dayOfIso(n.date) > end - days && dayOfIso(n.date) <= end);
   if (!ns.length) return null;
   const avg = ns.reduce((s, n) => s + n.asleep, 0) / ns.length;
   const debt = ns.reduce((s, n) => s + Math.max(0, SLEEP_GOAL - n.asleep), 0);
@@ -3956,7 +3957,9 @@ function sleepCardHtml(){
   const max = Math.max(SLEEP_GOAL + 60, ...wk.map(d => d.n ? d.n.inBed : 0));
   const bars = wk.map(d => { const a = d.n ? d.n.asleep : 0, h = Math.round(a / max * 100);
     return `<div class="sl-bar" title="${d.n ? hmDur(a) : "pas de donnée"}"><div class="sl-col"><i style="height:${h}%;${a && a < 6 * 60 ? "background:#E8946F" : ""}"></i><em style="bottom:${Math.round(SLEEP_GOAL / max * 100)}%"></em></div><span>${d.lbl}</span></div>`; }).join("");
-  let main = `<p class="muted" style="margin:0;font-size:14px">Pas encore de nuit enregistrée pour cette nuit.</p>`;
+  const latest = (SLEEP.nights || []).slice(-1)[0];
+  let main = latest ? `<div class="sl-top"><div><span class="sl-big">${hmDur(latest.asleep)}</span><span class="muted" style="font-size:13px"> · dernière nuit reçue : ${fmtDate(dayOfIso(latest.date), {weekday: "long", day: "numeric", month: "long"})}</span></div></div>
+    <p class="muted" style="margin:0;font-size:13.5px;line-height:1.5">Ta Fitbit Air n'a rien envoyé depuis. Ouvre l'app Google Health sur ton téléphone pour la synchroniser, puis touche « Mettre à jour ».</p>` : `<p class="muted" style="margin:0;font-size:14px">Pas encore de nuit enregistrée. Porte ta Fitbit Air cette nuit, puis ouvre l'app Google Health le matin.</p>`;
   if (ln){
     const tot = Math.max(1, ln.deep + ln.light + ln.rem + ln.awake) || 1;
     const seg = (v, c, l) => v ? `<i style="flex:${v};background:${c}" title="${l} ${hmDur(v)}"></i>` : "";
