@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="fr" data-theme="glass">
 <script>(function(){var t="glass";try{t=localStorage.getItem("centrale-theme")||"glass"}catch(e){}document.documentElement.setAttribute("data-theme",t);})();</script>
-<script>/* Connexion Google (redirection, compatible iPhone) : récupère le jeton au retour, et le renouvelle discrètement au lancement */
+<script>/* Connexion Google (redirection, compatible iPhone). Deux jetons séparés : « drive » (synchro) et « health » (sommeil),
+   car l'API Google Health refuse les jetons qui contiennent d'autres autorisations. */
 (function(){try{
 var CID="268186439228-7aj5f3h0hq69g0tnffr7si8b000ehba8.apps.googleusercontent.com",RED=location.origin+location.pathname.replace(/index\.html$/,""),
-SC="https://www.googleapis.com/auth/googlehealth.sleep.readonly https://www.googleapis.com/auth/drive.appdata";
-window.CENTRALE_GAUTH=function(prompt,after){var st=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("centrale-gstate",st);
- if(after)localStorage.setItem("centrale-gafter",after);sessionStorage.setItem("g-back",location.hash&&!/access_token|error=/.test(location.hash)?location.hash:"");
- var q={client_id:CID,redirect_uri:RED,response_type:"token",scope:SC,include_granted_scopes:"true",state:st};if(prompt)q.prompt=prompt;
+SC={drive:"https://www.googleapis.com/auth/drive.appdata",health:"https://www.googleapis.com/auth/googlehealth.sleep.readonly"};
+localStorage.removeItem("centrale-gtok");
+window.CENTRALE_GAUTH=function(kind,prompt,after){if(!SC[kind])return;var st=kind+"."+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("centrale-gstate",st);
+ if(after)localStorage.setItem("centrale-gafter",after);else localStorage.removeItem("centrale-gafter");
+ sessionStorage.setItem("g-back",location.hash&&!/access_token|error=/.test(location.hash)?location.hash:"");
+ var q={client_id:CID,redirect_uri:RED,response_type:"token",scope:SC[kind],state:st};if(prompt)q.prompt=prompt;
  location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams(q).toString());};
 var h=location.hash;
-if(h&&/(^|[#&])(access_token|error)=/.test(h)){var p=new URLSearchParams(h.slice(1)),ok=p.get("state")&&p.get("state")===localStorage.getItem("centrale-gstate");
- if(ok&&p.get("access_token")){localStorage.setItem("centrale-gtok",JSON.stringify({t:p.get("access_token"),exp:Date.now()+(parseInt(p.get("expires_in")||"3600",10)-60)*1000,scope:p.get("scope")||""}));localStorage.removeItem("centrale-gneed");}
- else if(ok&&p.get("error")){localStorage.setItem("centrale-gneed",p.get("error"));}
+if(h&&/(^|[#&])(access_token|error)=/.test(h)){var p=new URLSearchParams(h.slice(1)),st=p.get("state")||"",ok=st&&st===localStorage.getItem("centrale-gstate"),kind=st.split(".")[0];
+ if(ok&&SC[kind]&&p.get("access_token")){localStorage.setItem("centrale-gtok-"+kind,JSON.stringify({t:p.get("access_token"),exp:Date.now()+(parseInt(p.get("expires_in")||"3600",10)-60)*1000,scope:p.get("scope")||""}));localStorage.removeItem("centrale-gneed-"+kind);}
+ else if(ok&&SC[kind]&&p.get("error")){localStorage.setItem("centrale-gneed-"+kind,p.get("error"));}
  localStorage.removeItem("centrale-gstate");history.replaceState(null,"",location.pathname+location.search+(sessionStorage.getItem("g-back")||""));}
-else{var cfg=JSON.parse(localStorage.getItem("centrale-gsync")||"null"),tok=JSON.parse(localStorage.getItem("centrale-gtok")||"null"),last=+(sessionStorage.getItem("g-bounce")||0);
- if(cfg&&cfg.on&&(!tok||tok.exp<Date.now()+60000)&&!localStorage.getItem("centrale-gneed")&&Date.now()-last>180000&&navigator.onLine!==false){sessionStorage.setItem("g-bounce",String(Date.now()));window.CENTRALE_GAUTH("none");}}
+else{var cfg=JSON.parse(localStorage.getItem("centrale-gsync")||"null"),tok=JSON.parse(localStorage.getItem("centrale-gtok-drive")||"null"),last=+(sessionStorage.getItem("g-bounce")||0);
+ if(cfg&&cfg.on&&(!tok||tok.exp<Date.now()+60000)&&!localStorage.getItem("centrale-gneed-drive")&&Date.now()-last>180000&&navigator.onLine!==false){sessionStorage.setItem("g-bounce",String(Date.now()));window.CENTRALE_GAUTH("drive","none","");}}
 }catch(e){}})();</script>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
@@ -3876,8 +3879,8 @@ const offSec = o => parseInt(String(o || "0").replace("s", ""), 10) || 0;
 function localParts(iso, off){ const d = new Date(Date.parse(iso) + offSec(off) * 1000); return {date: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), min: d.getUTCHours() * 60 + d.getUTCMinutes()}; }
 const hmDur = m => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 async function sleepToken(interactive){
-  const t = G.tok(); if (t && (t.scope || "").includes(SLEEP_SCOPE)) return t.t;
-  if (interactive){ G.login(SLEEP.connected ? "" : "consent", "sleep"); return new Promise(() => {}); }
+  const t = G.tok("health"); if (t) return t.t;
+  if (interactive){ G.login("health", SLEEP.connected ? "" : "consent", "sleep"); return new Promise(() => {}); }
   throw new Error("Reconnecte ton compte Google pour mettre à jour tes nuits.");
 }
 async function healthGet(path, tok){
@@ -3972,7 +3975,7 @@ function fmtSync(t){ const m = Math.round((Date.now() - t) / 60e3); return m < 2
 function refreshSleepCard(){ const el = document.querySelector(".sl-box"); if (el) el.outerHTML = sleepCardHtml(); }
 const _planTodaySl = planTodayHtml;
 planTodayHtml = function(){ return sleepCardHtml() + _planTodaySl(); };
-document.addEventListener("click", e => { if (e.target.closest("#sl-sync")) syncSleep(true); });
+document.addEventListener("click", e => { if (!e.target.closest("#sl-sync")) return; if (!SY.on && !SLEEP.connected) G.login("drive", "consent", "connect"); else syncSleep(true); });
 (function(){ const st = document.createElement("style"); st.textContent = `
 .sl-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.sl-big{font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1}
 .sl-chip{white-space:nowrap;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface-2)}.sl-chip.ok{color:var(--accent)}.sl-chip.low{color:#b4532a}
@@ -4071,14 +4074,13 @@ ctxText = function(){
 /* ================= Compte Google : jeton partagé (sommeil + synchro) ================= */
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const G = {
-  tok(){ try { const t = JSON.parse(localStorage.getItem("centrale-gtok")); return t && t.exp > Date.now() + 20e3 ? t : null; } catch(e){ return null; } },
-  has(scope){ const t = G.tok(); return !!(t && (t.scope || "").includes(scope)); },
-  need(){ return localStorage.getItem("centrale-gneed") || ""; },
-  login(prompt, after){ localStorage.removeItem("centrale-gneed"); if (typeof window.CENTRALE_GAUTH === "function") window.CENTRALE_GAUTH(prompt, after); },
-  async fetch(url, opts = {}){
-    const t = G.tok(); if (!t){ const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
+  tok(kind){ try { const t = JSON.parse(localStorage.getItem("centrale-gtok-" + kind)); return t && t.exp > Date.now() + 20e3 ? t : null; } catch(e){ return null; } },
+  need(kind){ return localStorage.getItem("centrale-gneed-" + kind) || ""; },
+  login(kind, prompt, after){ localStorage.removeItem("centrale-gneed-" + kind); if (typeof window.CENTRALE_GAUTH === "function") window.CENTRALE_GAUTH(kind, prompt, after); },
+  async fetch(kind, url, opts = {}){
+    const t = G.tok(kind); if (!t){ const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
     const r = await fetch(url, {...opts, headers: {...(opts.headers || {}), Authorization: "Bearer " + t.t}});
-    if (r.status === 401){ localStorage.removeItem("centrale-gtok"); const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
+    if (r.status === 401){ localStorage.removeItem("centrale-gtok-" + kind); const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
     if (!r.ok){ const txt = await r.text().catch(() => ""); const e = new Error("HTTP " + r.status + " " + txt.slice(0, 200)); e.code = r.status; e.body = txt; throw e; }
     const ct = r.headers.get("content-type") || ""; return ct.includes("json") ? r.json() : r.text();
   }
@@ -4095,7 +4097,7 @@ function syTomb(k){ SY.tomb[k] = Date.now(); sySave(); }
 const _saveLocalSy = saveLocal;
 saveLocal = function(){ _saveLocalSy(); syDirty(); };
 const _delSy = del;
-del = function(coll, id){ if (!syApplying) syTomb(coll + "/" + id); syColl = coll; _delSy(coll, id); };
+del = function(coll, id){ if (!syApplying && coll !== "blocks") syTomb(coll + "/" + id); syColl = coll; _delSy(coll, id); };
 const _putSy = put;
 put = function(coll, obj){ syColl = coll; _putSy(coll, obj); };
 const devName = /iPhone|iPad|iPod/.test(navigator.userAgent) ? "iPhone" : /Mac/.test(navigator.userAgent) ? "Mac" : "appareil";
@@ -4150,7 +4152,7 @@ function syNormalize(){
 }
 async function syFind(){
   const q = encodeURIComponent(`name='${SY_FILE}'`);
-  const j = await G.fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime,appProperties)&orderBy=modifiedTime%20desc`);
+  const j = await G.fetch("drive", `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime,appProperties)&orderBy=modifiedTime%20desc`);
   return (j.files || [])[0] || null;
 }
 async function syUpload(){
@@ -4159,12 +4161,12 @@ async function syUpload(){
   const b = "centrale" + Math.random().toString(36).slice(2);
   const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(p)}\r\n--${b}--`;
   const url = SY.fileId ? `https://www.googleapis.com/upload/drive/v3/files/${SY.fileId}?uploadType=multipart&fields=id` : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
-  const j = await G.fetch(url, {method: SY.fileId ? "PATCH" : "POST", headers: {"Content-Type": "multipart/related; boundary=" + b}, body});
+  const j = await G.fetch("drive", url, {method: SY.fileId ? "PATCH" : "POST", headers: {"Content-Type": "multipart/related; boundary=" + b}, body});
   SY.fileId = j.id; SY.base = p.savedAt; SY.dirty = false; SY.lastOk = Date.now(); sySave();
 }
 async function syRun(why = "pull"){
   if (syBusy || !S.ready) return;
-  if (!G.has(DRIVE_SCOPE)){ refreshSync(); return; }
+  if (!G.tok("drive")){ refreshSync(); return; }
   syBusy = true; syErr = ""; refreshSync();
   try {
     const f = await syFind();
@@ -4172,7 +4174,7 @@ async function syRun(why = "pull"){
     SY.fileId = f.id;
     const remoteAt = +((f.appProperties || {}).savedAt || 0);
     if (remoteAt && remoteAt <= SY.base){ if (SY.dirty) await syUpload(); else { SY.lastOk = Date.now(); sySave(); } return; }
-    const R = await G.fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
+    const R = await G.fetch("drive", `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
     const first = !SY.base, m = syMerge(R, first);
     syApplying = true;
     try {
@@ -4196,34 +4198,43 @@ refreshSync = function(){
   if (S.mode !== "local") return _refreshSyncSy();
   if (!SY.on) return setSync("ok", "Synchroniser");
   if (syBusy) return setSync("busy", "Synchronisation…");
-  if (!G.has(DRIVE_SCOPE) || syErr === "expired") return setSync("off", "Synchro en pause");
+  if (!G.tok("drive") || syErr === "expired") return setSync("off", "Synchro en pause");
   if (syErr) return setSync("off", "Synchro impossible");
   if (SY.dirty) return setSync("busy", "Envoi…");
   return setSync("ok", "Synchronisé");
 };
 document.addEventListener("click", e => { if (!e.target.closest("#sync") || S.mode !== "local") return;
-  if (!SY.on || !G.has(DRIVE_SCOPE)) G.login(SY.on ? "" : "consent", "sync"); else syRun("manual"); });
+  if (!SY.on) G.login("drive", "consent", "connect"); else if (!G.tok("drive")) G.login("drive", "", "sync"); else syRun("manual"); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !SY.on) return;
-  if (!G.tok()){
+  if (!G.tok("drive")){
     const busyUi = view.name === "study" || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
     const last = +(sessionStorage.getItem("g-bounce") || 0);
-    if (!G.need() && !busyUi && Date.now() - last > 180000){ sessionStorage.setItem("g-bounce", String(Date.now())); G.login("none"); }
+    if (!G.need("drive") && !busyUi && Date.now() - last > 180000){ sessionStorage.setItem("g-bounce", String(Date.now())); G.login("drive", "none", ""); }
     return;
   }
   if (Date.now() - (SY.lastOk || 0) > 30e3) syRun("resume");
 });
-setInterval(() => { if (SY.on && document.visibilityState === "visible" && G.tok() && Date.now() - (SY.lastOk || 0) > 120e3) syRun("tick"); }, 30e3);
+setInterval(() => { if (SY.on && document.visibilityState === "visible" && G.tok("drive") && Date.now() - (SY.lastOk || 0) > 120e3) syRun("tick"); }, 30e3);
+const bootAt = Date.now();
+function sleepAuto(after){
+  if (G.tok("health")) return syncSleep(false);
+  const last = +(localStorage.getItem("centrale-hbounce") || 0);
+  if (!G.need("health") && Date.now() - bootAt < 10000 && Date.now() - last > 6 * 3600e3 && view.name !== "study"){ localStorage.setItem("centrale-hbounce", String(Date.now())); G.login("health", "none", "sleep"); }
+}
 function gAfterBoot(){
-  const t = G.tok();
-  if (t && (t.scope || "").includes(DRIVE_SCOPE) && !SY.on){ SY.on = true; sySave(); }
-  if (t && (t.scope || "").includes(SLEEP_SCOPE) && !SLEEP.connected){ SLEEP.connected = true; try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){} }
-  const after = localStorage.getItem("centrale-gafter"); localStorage.removeItem("centrale-gafter");
-  if (after && G.need() && G.need() !== "interaction_required" && G.need() !== "login_required") toast("Connexion Google annulée.");
+  const dt = G.tok("drive"), ht = G.tok("health");
+  if (dt && !SY.on){ SY.on = true; sySave(); }
+  if (ht && !SLEEP.connected){ SLEEP.connected = true; try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){} }
+  const after = localStorage.getItem("centrale-gafter") || ""; localStorage.removeItem("centrale-gafter");
+  const nd = G.need("drive"), nh = G.need("health");
+  if (after && ((nd && nd !== "interaction_required" && nd !== "login_required") || (nh && nh !== "interaction_required" && nh !== "login_required"))) toast("Connexion Google annulée.");
   refreshSync();
-  const sleepDue = SLEEP.connected && G.has(SLEEP_SCOPE) && (after === "sleep" || Date.now() - (SLEEP.syncedAt || 0) > 3 * 3600e3);
-  if (SY.on && t) syRun("boot").then(() => { if (sleepDue) syncSleep(false); });
-  else if (sleepDue) syncSleep(false);
+  // première connexion : après la synchro, on enchaîne avec l'autorisation « sommeil »
+  if (after === "connect" && dt && !ht && !nh){ G.login("health", "", "sleep"); return; }
+  const sleepDue = SLEEP.connected && (after === "sleep" || Date.now() - (SLEEP.syncedAt || 0) > 3 * 3600e3);
+  if (SY.on && dt) syRun("boot").then(() => { if (sleepDue) sleepAuto(after); });
+  else if (sleepDue) sleepAuto(after);
 }
 const _startLocalSy = startLocal;
 startLocal = async function(){ await _startLocalSy(); try { gAfterBoot(); } catch(e){ console.error(e); } };
