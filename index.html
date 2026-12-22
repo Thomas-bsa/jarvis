@@ -4369,7 +4369,8 @@ function expStat(deckId, today = dayNum()){
   const alt = pk ? Math.round(pk.base + (pk.top - pk.base) * prog) : 0;
   const camps = pk ? expCamps(pk) : [];
   let ci = -1; camps.forEach((k, i) => { if (prog >= k.f - 1e-9) ci = i; });
-  return {n, m, prog, alt, pk, camps, ci, next: camps[ci + 1] || null, due, over, nw, mat, leech, fc, wx: over > 15 ? "storm" : due > 0 ? "cloud" : "sun"};
+  const aval = over > 15 || (n >= 8 && over >= n / 2);
+  return {n, m, prog, alt, pk, camps, ci, next: camps[ci + 1] || null, due, over, nw, mat, leech, fc, aval, wx: aval ? "storm" : due > 0 ? "cloud" : "sun"};
 }
 function expSnap(deckId, alt){
   const e = expMeta(), t = dayNum(), s = e.snap[deckId];
@@ -4496,14 +4497,14 @@ function renderExpedition(){
           ${expProfile(st, f.deck.id)}
           <div class="ex-foot"><span>${esc(pk.baseN)} · ${expFmt(pk.base)} m</span><span>${nextTxt}</span></div>
           ${buried ? `<p class="ex-alert">${ic("alert")}<span>${buried.n === "Sommet" ? `<b>Le sommet t'échappe.</b> Tu avais planté ton drapeau à ${expFmt(buried.a)} m : quelques révisions pour y remonter.` : `<b>${esc(buried.n)} enseveli.</b> Tu étais monté jusqu'à ${expFmt(buried.a)} m : remonte pour le dégager.`}</span></p>` : ""}
-          ${st.over > 15 ? `<div class="ex-alert storm">${ic("alert")}<span><b>Risque d'avalanche.</b> ${plural(st.over, "carte")} en retard sur ce sommet. Sauvetage : ${Math.min(20, st.over)} cartes pour stabiliser la pente.</span><button class="btn sm" data-exp="rescue">Lancer le sauvetage</button></div>` : ""}
+          ${st.aval ? `<div class="ex-alert storm">${ic("alert")}<span><b>Risque d'avalanche.</b> ${plural(st.over, "carte")} en retard sur ce sommet. Sauvetage : ${Math.min(20, st.over)} cartes pour stabiliser la pente.</span><button class="btn sm" data-exp="rescue">Lancer le sauvetage</button></div>` : ""}
           ${st.leech.length ? `<div class="ex-alert">${ic("bridge")}<span><b>${plural(st.leech.length, "crevasse")}.</b> ${st.leech.length > 1 ? "Des cartes ratées" : "Une carte ratée"} 4 fois ou plus. Pose un pont de neige : une phrase pour t'en souvenir.</span><button class="btn sm" data-exp="bridge">Poser un pont</button></div>` : ""}
           <div class="ex-go"><button class="btn primary" data-exp="go">${ic("play")}${go_ ? `Partir en course · ${plural(go_, "carte")}` : "Course libre sur ce sommet"}</button><span class="ex-cost">≈ ${Math.max(1, Math.round(go_ * .45))} min · ${Math.min(100, st.due + st.nw * 3)} % d'O₂</span></div>
         </section>
       </div>
       <div class="ex-col">
         <div class="ex-tiles">
-          <section class="panel ex-panel ex-tile"><span class="cap">Météo</span><div class="ex-fc">${st.fc.map((v, i) => `<span title="${plural(v, "carte")}"><i style="height:${Math.round(4 + v / fcMax * 34)}px" class="${i === 0 && st.over > 15 ? "storm" : ""}"></i><small>${i ? capFirst(fmtDate(dayNum() + i, {weekday: "narrow"})) : "Auj."}</small></span>`).join("")}</div><small class="ex-tsub">${st.due ? `${st.due} ${st.due > 1 ? "cartes dues" : "carte due"}` + (st.over ? ` dont ${st.over} en retard` : "") : "Aucune carte due : fenêtre idéale"}</small></section>
+          <section class="panel ex-panel ex-tile"><span class="cap">Météo</span><div class="ex-fc">${st.fc.map((v, i) => `<span title="${plural(v, "carte")}"><i style="height:${Math.round(4 + v / fcMax * 34)}px" class="${i === 0 && st.aval ? "storm" : ""}"></i><small>${i ? capFirst(fmtDate(dayNum() + i, {weekday: "narrow"})) : "Auj."}</small></span>`).join("")}</div><small class="ex-tsub">${st.due ? `${st.due} ${st.due > 1 ? "cartes dues" : "carte due"}` + (st.over ? ` dont ${st.over} en retard` : "") : "Aucune carte due : fenêtre idéale"}</small></section>
           <section class="panel ex-panel ex-tile"><span class="cap">Acclimatation</span><b class="ex-tv">Jour ${ac.day}</b><small class="ex-tsub">${ac.quota} nouvelles cartes / jour conseillées</small></section>
           <section class="panel ex-panel ex-tile"><span class="cap">Oxygène</span><b class="ex-tv">${o2} %</b><small class="ex-tsub">${o2 < 20 ? "Zone de fatigue : redescends" : "Nouvelle 3 %, révision 1 %"}</small></section>
         </div>
