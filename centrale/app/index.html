@@ -4353,7 +4353,7 @@ function expSnap(deckId, alt){
 function expO2(){ const d = S.meta.days[dayKey(dayNum())] || {}; return Math.max(0, 100 - ((d.nw || 0) * 3 + Math.max(0, (d.n || 0) - (d.nw || 0)) + (d.again || 0))); }
 function expAcclim(){ const s = streak(); return {day: Math.min(10, s), quota: 5 + 2 * Math.min(10, s), streak: s}; }
 const expFmt = v => Math.round(v).toLocaleString("fr-FR");
-const expSigned = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + expFmt(Math.abs(v)) + " m";
+const expSigned = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + expFmt(Math.abs(v)) + "\u00a0m";
 
 /* le bivouac protège la série un jour par semaine */
 const _streakExp = streak;
@@ -4601,7 +4601,7 @@ renderStudy = function(){
     if (!session.card){
       if (session.expLast && session.expUp){
         const box = document.createElement("p"); box.className = "ex-end";
-        box.innerHTML = `${ic("mountain")}<span><b>${expSigned(session.expUp)}</b> sur ${esc(session.expLast.name)} · tu es à ${expFmt(session.expLast.alt)} m</span>`;
+        box.innerHTML = `${ic("mountain")}<span><b>${expSigned(session.expUp)}</b> sur ${esc(session.expLast.name)} · tu es à ${expFmt(session.expLast.alt)}\u00a0m</span>`;
         const h = $(".study .today-panel > div"); if (h) h.after(box);
       }
       return;
@@ -4663,7 +4663,8 @@ ctxText = function(){
 .ex-pwx{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ex-pwx.storm{stroke:#ffb08a}
 .ex-plabel{fill:var(--ink);font-size:11px;font-weight:700}
 .ex-hint{margin:6px 0 0;font-size:12px;color:var(--ink-3)}
-.ex-fh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ex-fh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;position:relative}.ex-fh>div{min-width:0;flex:1}.ex-fh>div>.cap{display:block;padding-right:118px}
+.ex-fh>.ex-wx{position:absolute;top:-4px;right:0}.ex-alt{white-space:nowrap}
 .ex-alt{display:flex;align-items:baseline;gap:6px;margin-top:4px}
 .ex-alt .num{font-size:52px;font-weight:300;letter-spacing:-.05em;line-height:1}
 .ex-alt .u{font-size:18px;font-weight:600}.ex-alt .of{font-size:15px;color:var(--ink-3)}
@@ -4774,7 +4775,15 @@ function altDemo(){
     ["Dérivée d'une composée", "$(g\\circ f)'(a)=f'(a)\\,g'(f(a))$"],
     ["Dérivable implique continue ?", "Oui. La réciproque est fausse : $x\\mapsto|x|$ est continue en $0$ sans y être dérivable."],
     ["Dérivée de $\\arctan$", "$\\arctan'(x)=\\dfrac{1}{1+x^2}$ sur $\\mathbb R$."],
-    ["Condition nécessaire d'extremum", "Si $f$ est dérivable en un point intérieur $a$ où elle admet un extremum local, alors $f'(a)=0$."]
+    ["Condition nécessaire d'extremum", "Si $f$ est dérivable en un point intérieur $a$ où elle admet un extremum local, alors $f'(a)=0$."],
+    ["Dérivée d'un produit", "$(uv)'=u'v+uv'$"],
+    ["Dérivée d'un quotient", "$\\left(\\dfrac{u}{v}\\right)'=\\dfrac{u'v-uv'}{v^2}$ là où $v\\ne0$."],
+    ["Dérivée d'une bijection réciproque", "Si $f'(a)\\ne0$ : $(f^{-1})'(f(a))=\\dfrac{1}{f'(a)}$."],
+    ["Dérivée de $\\arcsin$", "$x\\mapsto\\dfrac{1}{\\sqrt{1-x^2}}$ sur $]-1;1[$"],
+    ["Fonction de classe $C^1$", "Dérivable, et de dérivée continue."],
+    ["Théorème de la limite de la dérivée", "Si $f$ est continue sur $I$, dérivable sur $I\\setminus\\{a\\}$ et $f'(x)\\to\\ell$ en $a$, alors $f$ est dérivable en $a$ et $f'(a)=\\ell$."],
+    ["Dérivée $n$-ième de $x\\mapsto e^{ax}$", "$x\\mapsto a^n e^{ax}$"],
+    ["Monotonie et signe de la dérivée", "Sur un intervalle, $f$ dérivable est croissante si et seulement si $f'\\ge0$."]
   ]);
   add("Maths::Suites", [
     ["Suite géométrique : somme", "$\\displaystyle\\sum_{k=0}^{n}q^k=\\frac{1-q^{n+1}}{1-q}$ pour $q\\ne1$."],
@@ -4823,7 +4832,11 @@ function altDemo(){
   add("Anglais::Vocabulaire – Économie", [
     ["la croissance", "growth"], ["le chômage", "unemployment"], ["les droits de douane", "customs duties"], ["un ralentissement", "a slowdown"],
     ["la mondialisation", "globalization"], ["les pouvoirs publics", "the authorities"], ["un bénéfice", "a profit"], ["la dette publique", "public debt"],
-    ["une hausse", "a rise / an increase"], ["investir", "to invest"]
+    ["une hausse", "a rise / an increase"], ["investir", "to invest"],
+    ["le pouvoir d'achat", "purchasing power"], ["une entreprise", "a company / a firm"], ["les impôts", "taxes"], ["la concurrence", "competition"],
+    ["un salaire", "a wage / a salary"], ["le marché du travail", "the labour market"], ["une grève", "a strike"], ["le libre-échange", "free trade"],
+    ["un prêt", "a loan"], ["les inégalités", "inequality"], ["une récession", "a recession"], ["un actionnaire", "a shareholder"],
+    ["l'offre et la demande", "supply and demand"], ["le coût de la vie", "the cost of living"]
   ]);
   const days = {}; const today = dayNum(now);
   for (let i = 1; i <= 44; i++){ if (i > 14 && rnd() < 0.35) continue; const n = 12 + Math.floor(rnd() * 38); days[isoDay(today - i)] = {n, ms: n * (25e3 + rnd() * 20e3), again: Math.floor(n * 0.12), nw: Math.floor(n * 0.3), mat: 0}; }

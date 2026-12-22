@@ -4382,7 +4382,7 @@ function expSnap(deckId, alt){
 function expO2(){ const d = S.meta.days[dayKey(dayNum())] || {}; return Math.max(0, 100 - ((d.nw || 0) * 3 + Math.max(0, (d.n || 0) - (d.nw || 0)) + (d.again || 0))); }
 function expAcclim(){ const s = streak(); return {day: Math.min(10, s), quota: 5 + 2 * Math.min(10, s), streak: s}; }
 const expFmt = v => Math.round(v).toLocaleString("fr-FR");
-const expSigned = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + expFmt(Math.abs(v)) + " m";
+const expSigned = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + expFmt(Math.abs(v)) + "\u00a0m";
 
 /* le bivouac protège la série un jour par semaine */
 const _streakExp = streak;
@@ -4630,7 +4630,7 @@ renderStudy = function(){
     if (!session.card){
       if (session.expLast && session.expUp){
         const box = document.createElement("p"); box.className = "ex-end";
-        box.innerHTML = `${ic("mountain")}<span><b>${expSigned(session.expUp)}</b> sur ${esc(session.expLast.name)} · tu es à ${expFmt(session.expLast.alt)} m</span>`;
+        box.innerHTML = `${ic("mountain")}<span><b>${expSigned(session.expUp)}</b> sur ${esc(session.expLast.name)} · tu es à ${expFmt(session.expLast.alt)}\u00a0m</span>`;
         const h = $(".study .today-panel > div"); if (h) h.after(box);
       }
       return;
@@ -4692,7 +4692,8 @@ ctxText = function(){
 .ex-pwx{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ex-pwx.storm{stroke:#ffb08a}
 .ex-plabel{fill:var(--ink);font-size:11px;font-weight:700}
 .ex-hint{margin:6px 0 0;font-size:12px;color:var(--ink-3)}
-.ex-fh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ex-fh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;position:relative}.ex-fh>div{min-width:0;flex:1}.ex-fh>div>.cap{display:block;padding-right:118px}
+.ex-fh>.ex-wx{position:absolute;top:-4px;right:0}.ex-alt{white-space:nowrap}
 .ex-alt{display:flex;align-items:baseline;gap:6px;margin-top:4px}
 .ex-alt .num{font-size:52px;font-weight:300;letter-spacing:-.05em;line-height:1}
 .ex-alt .u{font-size:18px;font-weight:600}.ex-alt .of{font-size:15px;color:var(--ink-3)}
