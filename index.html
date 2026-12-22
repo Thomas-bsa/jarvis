@@ -4766,6 +4766,152 @@ ctxText = function(){
 @media (max-width:700px){.ex-top h1{font-size:30px}.ex-alt .num{font-size:46px}.ex-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ex-tile{padding:10px}.ex-tv{font-size:19px}.ex-gear{grid-template-columns:1fr}}
 `; document.head.appendChild(st); })();
 
+/* ================= TO DO : un onglet à part entière, et l'Expédition sur l'accueil ================= */
+ICONS.todo = '<path d="m4 6.5 1.8 1.8L9 5M4 13.5l1.8 1.8L9 12"/><path d="M12.5 7h7.5M12.5 14h7.5M4.5 20h15.5"/>';
+(function(){
+  const it = {id: "todo", label: "To do", short: "To do", icon: "todo"};
+  const after = (arr, id) => { const i = arr.findIndex(n => n.id === id); arr.splice(i >= 0 ? i + 1 : arr.length, 0, {...it}); };
+  after(NAV, "expedition"); after(TABS, "expedition");
+})();
+
+function todoPageHtml(){
+  const mon = todoMonday(), today = realToday(), sun = mon + 6;
+  let tot = 0, done = 0, full = 0;
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const n = mon + i, iso = isoDay(n), items = TODO[iso] || [], d = items.filter(x => x.done).length, all = items.length > 0 && d === items.length;
+    tot += items.length; done += d; if (all) full++;
+    return `<section class="td-day tdp-day${n === today ? " today" : ""}${n < today ? " past" : ""}${all ? " all" : ""}" data-td-day="${iso}">
+      <div class="td-h"><span class="td-dn">${capFirst(fmtDate(n, {weekday: "long"}))}</span><span class="td-dd">${fmtDate(n, {day: "numeric", month: "long"})}</span>
+        ${items.length ? (all ? `<span class="tdp-ok">${ic("flag")}Bouclée</span>` : `<span class="tdp-c">${d}/${items.length}</span>`) : ""}</div>
+      <ul class="td-list">${items.map(x => `<li class="${x.done ? "done" : ""}"><button class="td-ck" data-td-ck="${iso}|${x.id}" aria-label="${x.done ? "Décocher" : "Cocher"} : ${esc(x.t)}" aria-pressed="${!!x.done}"></button><span>${esc(x.t)}</span><button class="td-x" data-td-x="${iso}|${x.id}" aria-label="Supprimer : ${esc(x.t)}">×</button></li>`).join("")}</ul>
+      <input class="td-in" data-td-in="${iso}" placeholder="+ Ajouter une tâche" aria-label="Ajouter une tâche pour ${fmtDate(n, {weekday: "long", day: "numeric", month: "long"})}" autocomplete="off" enterkeyhint="done">
+    </section>`;
+  }).join("");
+  const pct = tot ? Math.round(done / tot * 100) : 0;
+  return `<div class="tdp">
+    <header class="tdp-top"><div><span class="cap">Semaine du ${fmtDate(mon, {day: "numeric", month: "long"})} au ${fmtDate(sun, {day: "numeric", month: "long"})}</span><h1>To do</h1></div>
+      <div class="td-nav"><button class="lnk" data-td-w="-1" aria-label="Semaine précédente">‹</button>${todoWeek ? `<button class="lnk" data-td-w="0">Cette semaine</button>` : ""}<button class="lnk" data-td-w="1" aria-label="Semaine suivante">›</button></div></header>
+    <section class="panel tdp-sum" aria-label="Avancement de la semaine">
+      <div class="tdp-k"><b class="num">${done}</b><span>/ ${tot} ${tot > 1 ? "faites" : "faite"}</span></div>
+      <div class="tdp-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i><span class="tdp-flag${pct === 100 ? " on" : ""}">${ic("flag")}</span></div>
+      <div class="tdp-k"><b class="num">${full}</b><span>${full > 1 ? "journées bouclées" : "journée bouclée"}</span></div>
+    </section>
+    <div class="tdp-grid">${days}</div></div>`;
+}
+function renderTodoPage(){
+  app.innerHTML = todoPageHtml();
+  const t = app.querySelector(".tdp-day.today");
+  if (t && window.innerWidth <= 900 && !renderTodoPage.done){ renderTodoPage.done = true; setTimeout(() => t.scrollIntoView({block: "start", behavior: "instant"}), 0); }
+}
+const _refreshTodoTab = refreshTodo;
+refreshTodo = function(focusIso){
+  if (view.name === "todo"){ const y = scrollY; renderTodoPage(); scrollTo(0, y); if (focusIso){ const i = document.querySelector(`[data-td-in="${focusIso}"]`); if (i) i.focus({preventScroll: true}); } return; }
+  return _refreshTodoTab(focusIso);
+};
+/* sur l'accueil : un lien vers l'onglet */
+const _todoCardTab = todoCardHtml;
+todoCardHtml = function(){
+  const h = _todoCardTab();
+  return h.replace('<div class="td-nav">', '<div class="td-nav"><button class="lnk tdp-open" data-todo-open>Tout voir</button>');
+};
+document.addEventListener("click", e => { if (e.target.closest("[data-todo-open]")) go("todo"); });
+/* un petit air de jeu : journée bouclée, semaine bouclée */
+document.addEventListener("click", e => {
+  const ck = e.target.closest("[data-td-ck]"); if (!ck) return;
+  const [iso, id] = ck.dataset.tdCk.split("|"), items = TODO[iso] || [], me = items.find(x => x.id === id);
+  if (!me || !me.done) return;
+  const mon = todoMonday(), week = [0, 1, 2, 3, 4, 5, 6].flatMap(i => TODO[isoDay(mon + i)] || []);
+  let msg = null;
+  if (week.length > 2 && week.every(x => x.done)) msg = ["Semaine bouclée", "Toutes les tâches de la semaine sont faites"];
+  else if (items.length > 1 && items.every(x => x.done)) msg = ["Journée bouclée", `${capFirst(fmtDate(dayOfIso(iso), {weekday: "long"}))} : tout est fait`];
+  if (!msg) return;
+  const el = document.createElement("div"); el.className = "ex-gain camp"; el.setAttribute("role", "status");
+  el.innerHTML = `${ic("flag")}<span><b>${msg[0]}</b><small>${msg[1]}</small></span>`;
+  document.body.appendChild(el); setTimeout(() => el.classList.add("out"), 2200); setTimeout(() => el.remove(), 2800);
+});
+
+/* ---------- l'Expédition en un coup d'œil, sur l'accueil ---------- */
+function expHomeHtml(){
+  let chs; try { chs = expEnsure(); } catch(err){ return ""; }
+  if (!chs.length) return "";
+  const all = chs.map(c => ({...c, st: expStat(c.deck.id)}));
+  const f = all.slice().sort((a, b) => (b.st.due - a.st.due) || (b.st.pk.top - a.st.pk.top))[0];
+  const st = f.st, pk = st.pk, kc = deckCounts(f.deck), go_ = kc.n + kc.l + kc.r, tops = all.filter(x => x.st.prog >= 1).length;
+  const ticks = st.camps.slice(0, -1).map(k => `<em style="left:${Math.round(k.f * 100)}%"></em>`).join("");
+  return `<article class="box exh" aria-label="Expédition">
+    <div class="exh-main">
+      <span class="cap">Expédition · ${esc(pk.massif)}</span>
+      <div class="exh-t"><b>${esc(pk.name)}</b><small>${esc(leafName(f.deck))}</small></div>
+      <div class="exh-alt"><span class="num">${expFmt(st.alt)}</span><span class="u">m</span><span class="of">/ ${expFmt(pk.top)}</span><span class="ex-wx ${st.wx}">${ic(st.wx === "storm" ? "storm" : st.wx === "cloud" ? "cloud" : "sun")}${EXP_WX[st.wx]}</span></div>
+      <div class="exh-bar"><i style="width:${Math.round(st.prog * 100)}%"></i>${ticks}</div>
+      <p class="exh-meta">${st.next ? `Prochain camp : ${esc(st.next.n)}, ${expSigned(st.next.a - st.alt)}` : "Sommet atteint : plante ton drapeau"} · ${tops} ${tops > 1 ? "sommets atteints" : "sommet atteint"} sur ${all.length}${st.aval ? ` · <b class="warn">risque d'avalanche</b>` : ""}</p>
+      <div class="exh-act"><button class="btn primary" data-exh="go">${ic("play")}${go_ ? `Partir en course · ${plural(go_, "carte")}` : "Course libre"}</button><button class="btn" data-exh="open">${ic("mountain")}Voir l'expédition</button></div>
+    </div>
+    <div class="exh-prof">${expProfile(st, f.deck.id)}</div>
+  </article>`;
+}
+const _renderDashExh = renderDashboard;
+renderDashboard = function(){
+  const r = _renderDashExh.apply(this, arguments);
+  try {
+    const anchor = app.querySelector(".td-box"), html = expHomeHtml();
+    if (anchor && html && !app.querySelector(".exh")){
+      anchor.insertAdjacentHTML("beforebegin", html);
+      const box = app.querySelector(".exh"), chs = expChapters();
+      const f = chs.map(c => ({...c, st: expStat(c.deck.id)})).sort((a, b) => (b.st.due - a.st.due) || (b.st.pk.top - a.st.pk.top))[0];
+      box.querySelector('[data-exh="open"]').onclick = () => { view.expDeck = f.deck.id; view.expSub = f.subject; go("expedition"); };
+      box.querySelector('[data-exh="go"]').onclick = () => { const k = deckCounts(f.deck); if (k.n + k.l + k.r) startStudy(f.deck); else extraSession(f.deck, "all"); };
+    }
+  } catch(err){ console.warn(err); }
+  return r;
+};
+
+const _renderTodoTab = render;
+render = function(){
+  if (view.name === "todo" && S.ready){ document.body.classList.remove("studying"); renderNav(); renderTodoPage(); return; }
+  if (view.name !== "todo") renderTodoPage.done = false;
+  return _renderTodoTab();
+};
+(function(){ const st = document.createElement("style"); st.textContent = `
+.tdp{display:flex;flex-direction:column;gap:16px}
+.tdp-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.tdp-top h1{margin:4px 0 0;font-size:40px;letter-spacing:-.03em;line-height:1}
+.tdp-sum{display:flex;align-items:center;gap:18px;padding:16px 20px}
+.tdp-k{display:flex;align-items:baseline;gap:6px;white-space:nowrap}.tdp-k b{font-size:28px;font-weight:600;letter-spacing:-.02em}.tdp-k span{font-size:13px;color:var(--ink-3)}
+.tdp-bar{position:relative;flex:1;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 14%,transparent);min-width:80px}
+.tdp-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ink);transition:width .35s ease}
+.tdp-flag{position:absolute;right:-6px;top:-22px;opacity:.35}.tdp-flag.on{opacity:1}.tdp-flag .i{width:18px;height:18px}
+.tdp-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.tdp-day{min-height:300px}
+.tdp-day .td-h{flex-wrap:wrap}.tdp-day .td-dn{font-size:14px}
+.tdp-c{margin-left:auto;font-size:11px;font-weight:600;color:var(--ink-3)}
+.tdp-ok{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--good,#8fe3b0)}.tdp-ok .i{width:13px;height:13px}
+.tdp-day.all{border-color:color-mix(in srgb,var(--good,#8fe3b0) 55%,transparent)}
+.tdp-open{font-size:13px!important;font-weight:600;margin-right:4px}
+.exh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;align-items:center}
+.exh-main{display:flex;flex-direction:column;gap:8px;min-width:0}
+.exh-t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.exh-t b{font-size:22px;letter-spacing:-.02em}.exh-t small{color:var(--ink-3);font-size:13px}
+.exh-alt{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.exh-alt .num{font-size:44px;font-weight:300;letter-spacing:-.05em;line-height:1}.exh-alt .u{font-weight:600}.exh-alt .of{color:var(--ink-3);font-size:14px}
+.exh-alt .ex-wx{margin-left:8px;align-self:center}
+.exh-bar{position:relative;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent)}
+.exh-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink)}
+.exh-bar em{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink);opacity:.5}
+.exh-meta{margin:2px 0 4px;font-size:13px;color:var(--ink-2)}.exh-meta .warn{color:#ffb08a}
+.exh-act{display:flex;gap:8px;flex-wrap:wrap}
+.exh-prof{width:100%;max-width:470px;justify-self:end}.exh-prof .ex-prof{width:100%;height:auto;display:block}
+@media (max-width:1100px){.tdp-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:900px){
+  .tabbar{grid-template-columns:repeat(7,1fr)!important}
+  .tabbar button{font-size:10px!important}
+  .tdp-top h1{font-size:34px}
+  .tdp-sum{flex-wrap:wrap;gap:12px 16px;padding:14px 16px}.tdp-bar{order:3;flex-basis:100%}
+  .tdp-grid{grid-template-columns:1fr}
+  .tdp-day{min-height:0;scroll-margin-top:72px}
+  .tdp-day .td-x{opacity:1;font-size:18px;padding:0 4px}.tdp-day .td-ck{width:20px;height:20px}
+  .tdp-day .td-ck[aria-pressed="true"]::after{left:6px;top:2px;width:5px;height:10px}
+  .tdp-day .td-list li{font-size:15px;gap:9px}
+  .exh{grid-template-columns:1fr}.exh-prof{order:-1;max-width:none;justify-self:stretch}
+}`; document.head.appendChild(st); })();
 boot();
 })();
 </script>
