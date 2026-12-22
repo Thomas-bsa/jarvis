@@ -1,2 +1,2 @@
-{"name":"Centrale","short_name":"Centrale","lang":"fr","start_url":"./","scope":"./","display":"standalone","background_color":"#f4f4f1","theme_color":"#f4f4f1",
- "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
+{"id":"./","name":"Centrale","short_name":"Centrale","description":"Tes cartes de révision, ton planning et Jarvis, dans une seule app.","lang":"fr","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#4a6383","theme_color":"#4a6383",
+ "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

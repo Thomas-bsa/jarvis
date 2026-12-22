@@ -1,6 +1,22 @@
 <!doctype html>
 <html lang="fr" data-theme="glass">
 <script>(function(){var t="glass";try{t=localStorage.getItem("centrale-theme")||"glass"}catch(e){}document.documentElement.setAttribute("data-theme",t);})();</script>
+<script>/* Connexion Google (redirection, compatible iPhone) : récupère le jeton au retour, et le renouvelle discrètement au lancement */
+(function(){try{
+var CID="268186439228-7aj5f3h0hq69g0tnffr7si8b000ehba8.apps.googleusercontent.com",RED=location.origin+location.pathname.replace(/index\.html$/,""),
+SC="https://www.googleapis.com/auth/googlehealth.sleep.readonly https://www.googleapis.com/auth/drive.appdata";
+window.CENTRALE_GAUTH=function(prompt,after){var st=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("centrale-gstate",st);
+ if(after)localStorage.setItem("centrale-gafter",after);sessionStorage.setItem("g-back",location.hash&&!/access_token|error=/.test(location.hash)?location.hash:"");
+ var q={client_id:CID,redirect_uri:RED,response_type:"token",scope:SC,include_granted_scopes:"true",state:st};if(prompt)q.prompt=prompt;
+ location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams(q).toString());};
+var h=location.hash;
+if(h&&/(^|[#&])(access_token|error)=/.test(h)){var p=new URLSearchParams(h.slice(1)),ok=p.get("state")&&p.get("state")===localStorage.getItem("centrale-gstate");
+ if(ok&&p.get("access_token")){localStorage.setItem("centrale-gtok",JSON.stringify({t:p.get("access_token"),exp:Date.now()+(parseInt(p.get("expires_in")||"3600",10)-60)*1000,scope:p.get("scope")||""}));localStorage.removeItem("centrale-gneed");}
+ else if(ok&&p.get("error")){localStorage.setItem("centrale-gneed",p.get("error"));}
+ localStorage.removeItem("centrale-gstate");history.replaceState(null,"",location.pathname+location.search+(sessionStorage.getItem("g-back")||""));}
+else{var cfg=JSON.parse(localStorage.getItem("centrale-gsync")||"null"),tok=JSON.parse(localStorage.getItem("centrale-gtok")||"null"),last=+(sessionStorage.getItem("g-bounce")||0);
+ if(cfg&&cfg.on&&(!tok||tok.exp<Date.now()+60000)&&!localStorage.getItem("centrale-gneed")&&Date.now()-last>180000&&navigator.onLine!==false){sessionStorage.setItem("g-bounce",String(Date.now()));window.CENTRALE_GAUTH("none");}}
+}catch(e){}})();</script>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <title>Centrale</title>
@@ -9,6 +25,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Centrale">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1320x2868.jpg" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1206x2622.jpg" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1290x2796.jpg" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1179x2556.jpg" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1284x2778.jpg" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1170x2532.jpg" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1125x2436.jpg" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1242x2688.jpg" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-828x1792.jpg" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-750x1334.jpg" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="img/splash/splash-1080x2340.jpg" media="(device-width: 360px) and (device-height: 780px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 48%27%3E%3Ccircle cx=%2724%27 cy=%2730%27 r=%279%27 fill=%27none%27 stroke=%27%231f4fb0%27 stroke-width=%274%27/%3E%3Cpath d=%27M24 21 C13 16.5 14 7 32 8.2%27 fill=%27none%27 stroke=%27%231f4fb0%27 stroke-width=%274%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
@@ -796,6 +824,48 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.01em}
 [data-theme="glass"] .thm-in{background:rgba(28,41,60,.44);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 [data-theme="glass"] .thm-in button{color:#fff}
 [data-theme="glass"] .thm-in button[aria-pressed="true"]{background:rgba(255,255,255,.92);color:#22324a}
+/* ===== Version iPhone (format vertical) ===== */
+@media (max-width:700px){
+  [data-theme="glass"] body::before{background:linear-gradient(180deg,rgba(18,32,54,.12),rgba(14,24,40,.46)),url(img/montagne-portrait.jpg) center top/cover no-repeat}
+  .d-hero{display:flex;flex-direction:column;gap:14px}
+  .d-intro{display:contents}
+  .d-hero > *,.d-intro > *{order:5}
+  .d-hello{order:1}.d-hero .sess{order:2}.d-intro .kstrip{order:3}
+  .dash{gap:16px}
+  .d-hello{gap:6px}
+  .d-hello .d-date{font-size:13px}
+  .d-hello p{font-size:14.5px;line-height:1.5}
+  [data-theme="glass"] .d-hello h1{font-size:40px;line-height:1.02}
+  .sess{padding:20px;gap:14px;border-radius:22px}
+  .sess-n b{font-size:64px}
+  .sess .plan > :nth-child(n+4){display:none}
+  .sess-cta .btn.lg{height:54px;font-size:16px;border-radius:14px}
+  .kstrip{border-radius:20px}
+  .box{padding:18px;border-radius:20px}
+  .thm{justify-content:space-between;align-items:center}
+  .td-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -18px;padding:2px 18px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .td-grid::-webkit-scrollbar{display:none}
+  .td-day{flex:0 0 74%;scroll-snap-align:center;min-height:170px}
+  .td-x{opacity:1;font-size:18px;padding:0 4px}
+  .td-ck{width:20px;height:20px}
+  .td-ck[aria-pressed="true"]::after{left:6px;top:2px;width:5px;height:10px}
+  .td-list li{font-size:15px;gap:9px}
+  input,textarea,select,.input,.td-in{font-size:16px!important}
+  .tabbar button{font-size:10.5px;padding:7px 0}
+  .ease{padding:14px 4px;font-size:16px}
+  .sl-wk{grid-template-columns:1fr}
+}
+/* mode app (ajoutée à l'écran d'accueil) */
+@media (display-mode: standalone){
+  .install-hint{display:none!important}
+}
+[data-theme="glass"] .topbar .sync{font-size:12px}
+.install-hint{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);font-size:14px;line-height:1.45}
+[data-theme="glass"] .install-hint{-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-color:rgba(255,255,255,.24)}
+.install-hint img{width:84px;height:84px;border-radius:10px;background:#fff;padding:6px;flex:none}
+.install-hint .ih-ic{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;background:rgba(255,255,255,.18)}
+.install-hint b{font-weight:600}
+.install-hint .x{margin-left:auto;border:0;background:none;color:var(--ink-3);font-size:20px;padding:4px 6px;align-self:flex-start}
 </style>
 
 <div class="shell">
@@ -3800,24 +3870,15 @@ const SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly
 const SLEEP_KEY = "centrale-sommeil-v1";
 const SLEEP_GOAL = 8 * 60;
 let SLEEP = (() => { try { return JSON.parse(localStorage.getItem(SLEEP_KEY)) || {nights: [], syncedAt: 0, connected: false}; } catch(e){ return {nights: [], syncedAt: 0, connected: false}; } })();
-let sleepTok = null, sleepTokExp = 0, sleepBusy = false, sleepErr = "";
-const saveSleep = () => { try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){} };
+let sleepBusy = false, sleepErr = "";
+const saveSleep = () => { try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){} syDirty(); };
 const offSec = o => parseInt(String(o || "0").replace("s", ""), 10) || 0;
 function localParts(iso, off){ const d = new Date(Date.parse(iso) + offSec(off) * 1000); return {date: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), min: d.getUTCHours() * 60 + d.getUTCMinutes()}; }
 const hmDur = m => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
-function loadGis(){
-  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
-  return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = ok; s.onerror = () => ko(new Error("gsi")); document.head.appendChild(s); });
-}
 async function sleepToken(interactive){
-  if (sleepTok && Date.now() < sleepTokExp - 60e3) return sleepTok;
-  await loadGis();
-  return new Promise((ok, ko) => {
-    const tc = google.accounts.oauth2.initTokenClient({client_id: SLEEP_CLIENT_ID, scope: SLEEP_SCOPE, login_hint: "thomas.balssa@gmail.com",
-      callback: r => { if (r.error){ ko(new Error(r.error)); return; } sleepTok = r.access_token; sleepTokExp = Date.now() + (r.expires_in || 3600) * 1000; ok(sleepTok); },
-      error_callback: e => ko(new Error(e && e.type || "popup"))});
-    tc.requestAccessToken({prompt: interactive && !SLEEP.connected ? "consent" : ""});
-  });
+  const t = G.tok(); if (t && (t.scope || "").includes(SLEEP_SCOPE)) return t.t;
+  if (interactive){ G.login(SLEEP.connected ? "" : "consent", "sleep"); return new Promise(() => {}); }
+  throw new Error("Reconnecte ton compte Google pour mettre à jour tes nuits.");
 }
 async function healthGet(path, tok){
   const r = await fetch("https://health.googleapis.com/v4/" + path, {headers: {Authorization: "Bearer " + tok}});
@@ -3886,8 +3947,8 @@ function sleepCardHtml(){
   const btn = `<button class="lnk" id="sl-sync" ${sleepBusy ? "disabled" : ""}>${SLEEP.connected ? "Mettre à jour" : ""}</button>`;
   if (!SLEEP.connected && !(SLEEP.nights || []).length){
     return `<article class="box sl-box"><div class="box-h"><div><h2>Sommeil</h2>${status}</div></div>
-      <p class="muted" style="margin:0;font-size:14px;line-height:1.5">Relie ta Fitbit Air : Centrale affichera tes nuits, et Jarvis en tiendra compte pour ton planning.</p>
-      <div><button class="btn primary" id="sl-sync" ${sleepBusy || SLEEP_CLIENT_ID.startsWith("__") ? "disabled" : ""}>${SLEEP_CLIENT_ID.startsWith("__") ? "Bientôt disponible" : "Connecter mon sommeil"}</button></div></article>`;
+      <p class="muted" style="margin:0;font-size:14px;line-height:1.5">Relie ton compte Google : Centrale affichera tes nuits (Fitbit Air), Jarvis en tiendra compte, et tes cartes seront synchronisées entre ton Mac et ton iPhone.</p>
+      <div><button class="btn primary" id="sl-sync" ${sleepBusy || SLEEP_CLIENT_ID.startsWith("__") ? "disabled" : ""}>${SLEEP_CLIENT_ID.startsWith("__") ? "Bientôt disponible" : "Connecter mon compte Google"}</button></div></article>`;
   }
   const max = Math.max(SLEEP_GOAL + 60, ...wk.map(d => d.n ? d.n.inBed : 0));
   const bars = wk.map(d => { const a = d.n ? d.n.asleep : 0, h = Math.round(a / max * 100);
@@ -3952,7 +4013,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-thm]
 const TODO_KEY = "centrale-todo-v1";
 let TODO = (() => { try { return JSON.parse(localStorage.getItem(TODO_KEY)) || {}; } catch(e){ return {}; } })();
 let todoWeek = 0;
-const saveTodo = () => { try { localStorage.setItem(TODO_KEY, JSON.stringify(TODO)); } catch(e){} };
+const saveTodo = () => { try { localStorage.setItem(TODO_KEY, JSON.stringify(TODO)); } catch(e){} syDirty(); };
 function todoMonday(){ const t = realToday(), dow = (new Date(t * DAY).getUTCDay() + 6) % 7; return t - dow + todoWeek * 7; }
 function todoCardHtml(){
   const mon = todoMonday(), today = realToday();
@@ -3979,7 +4040,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("click", e => {
   const ck = e.target.closest("[data-td-ck]"), x = e.target.closest("[data-td-x]"), w = e.target.closest("[data-td-w]");
   if (ck){ const [iso, id] = ck.dataset.tdCk.split("|"); TODO[iso] = (TODO[iso] || []).map(it => it.id === id ? {...it, done: !it.done} : it); saveTodo(); refreshTodo(); }
-  else if (x){ const [iso, id] = x.dataset.tdX.split("|"); TODO[iso] = (TODO[iso] || []).filter(it => it.id !== id); if (!TODO[iso].length) delete TODO[iso]; saveTodo(); refreshTodo(); }
+  else if (x){ const [iso, id] = x.dataset.tdX.split("|"); syTomb("todo/" + id); TODO[iso] = (TODO[iso] || []).filter(it => it.id !== id); if (!TODO[iso].length) delete TODO[iso]; saveTodo(); refreshTodo(); }
   else if (w){ const v = +w.dataset.tdW; todoWeek = v === 0 ? 0 : todoWeek + v; refreshTodo(); }
 });
 (function(){ const st = document.createElement("style"); st.textContent = `
@@ -4006,6 +4067,190 @@ ctxText = function(){
   for (let i = 0; i < 7; i++){ const iso = isoDay(mon + i), it = (TODO[iso] || []); if (it.length) l.push(`${iso} : ${it.map(x => x.t + (x.done ? " (fait)" : "")).join(" ; ")}`); }
   return _ctxTextTd() + (l.length ? "\nTO DO DE LA SEMAINE (notée par Thomas sur l'accueil) :\n" + l.join("\n") : "");
 };
+
+/* ================= Compte Google : jeton partagé (sommeil + synchro) ================= */
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+const G = {
+  tok(){ try { const t = JSON.parse(localStorage.getItem("centrale-gtok")); return t && t.exp > Date.now() + 20e3 ? t : null; } catch(e){ return null; } },
+  has(scope){ const t = G.tok(); return !!(t && (t.scope || "").includes(scope)); },
+  need(){ return localStorage.getItem("centrale-gneed") || ""; },
+  login(prompt, after){ localStorage.removeItem("centrale-gneed"); if (typeof window.CENTRALE_GAUTH === "function") window.CENTRALE_GAUTH(prompt, after); },
+  async fetch(url, opts = {}){
+    const t = G.tok(); if (!t){ const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
+    const r = await fetch(url, {...opts, headers: {...(opts.headers || {}), Authorization: "Bearer " + t.t}});
+    if (r.status === 401){ localStorage.removeItem("centrale-gtok"); const e = new Error("NO_TOKEN"); e.code = 401; throw e; }
+    if (!r.ok){ const txt = await r.text().catch(() => ""); const e = new Error("HTTP " + r.status + " " + txt.slice(0, 200)); e.code = r.status; e.body = txt; throw e; }
+    const ct = r.headers.get("content-type") || ""; return ct.includes("json") ? r.json() : r.text();
+  }
+};
+/* ================= Synchro Mac ↔ iPhone : un fichier privé dans l'espace de l'app sur Google Drive ================= */
+const SY_KEY = "centrale-gsync", SY_FILE = "centrale.json";
+const SY_DEF = () => ({on: false, fileId: null, base: 0, dirty: false, changedAt: 0, tomb: {}, lastOk: 0});
+let SY = (() => { try { return {...SY_DEF(), ...(JSON.parse(localStorage.getItem(SY_KEY)) || {})}; } catch(e){ return SY_DEF(); } })();
+let syBusy = false, syPushT = null, syApplying = false, syErr = "";
+const sySave = () => { try { localStorage.setItem(SY_KEY, JSON.stringify(SY)); } catch(e){} };
+let syColl = "";
+function syDirty(){ if (syApplying) return; SY.dirty = true; if (syColl !== "blocks") SY.changedAt = Date.now(); syColl = ""; sySave(); if (SY.on){ clearTimeout(syPushT); syPushT = setTimeout(() => syRun("push"), 4000); } if (S.ready) refreshSync(); }
+function syTomb(k){ SY.tomb[k] = Date.now(); sySave(); }
+const _saveLocalSy = saveLocal;
+saveLocal = function(){ _saveLocalSy(); syDirty(); };
+const _delSy = del;
+del = function(coll, id){ if (!syApplying) syTomb(coll + "/" + id); syColl = coll; _delSy(coll, id); };
+const _putSy = put;
+put = function(coll, obj){ syColl = coll; _putSy(coll, obj); };
+const devName = /iPhone|iPad|iPod/.test(navigator.userAgent) ? "iPhone" : /Mac/.test(navigator.userAgent) ? "Mac" : "appareil";
+function syPayload(){
+  const o = {v: 1, savedAt: Date.now(), dev: devName, meta: S.meta, tomb: SY.tomb, todo: TODO, sleep: (SLEEP.nights || [])};
+  COLLS.forEach(c => o[c] = [...S[c].values()]); return o;
+}
+function syPickCard(a, b){ if ((a.reps || 0) !== (b.reps || 0)) return (a.reps || 0) > (b.reps || 0) ? a : b; return (a.due || 0) >= (b.due || 0) ? a : b; }
+function syMerge(R, first){
+  const tomb = {...(R.tomb || {}), ...SY.tomb}, out = {};
+  const localNewer = SY.changedAt > (R.savedAt || 0);
+  let adoptRemote = false;
+  if (first){ const lr = [...S.cards.values()].reduce((s, c) => s + (c.reps || 0), 0), rr = (R.cards || []).reduce((s, c) => s + (c.reps || 0), 0); adoptRemote = rr >= lr; }
+  COLLS.forEach(c => {
+    const L = S[c], Rm = new Map((R[c] || []).map(o => [o.id, o])), res = new Map();
+    if (first){
+      const base = adoptRemote ? Rm : L, other = adoptRemote ? L : Rm;
+      base.forEach((o, id) => res.set(id, c === "cards" && other.has(id) ? syPickCard(o, other.get(id)) : o));
+    } else if (c === "blocks"){
+      (localNewer ? L : Rm).forEach((o, id) => res.set(id, o));
+    } else {
+      new Set([...L.keys(), ...Rm.keys()]).forEach(id => {
+        if (tomb[c + "/" + id]) return;
+        const a = L.get(id), b = Rm.get(id);
+        if (a && b) res.set(id, c === "cards" ? syPickCard(a, b) : c === "notes" ? ((a.mod || 0) >= (b.mod || 0) ? a : b) : (localNewer ? a : b));
+        else res.set(id, a || b);
+      });
+    }
+    out[c] = res;
+  });
+  const rm = R.meta || {}, lm = S.meta, days = {...(rm.days || {})};
+  Object.entries(lm.days || {}).forEach(([d, v]) => { if (!days[d] || (v.n || 0) >= (days[d].n || 0)) days[d] = v; });
+  const meta = first ? (adoptRemote ? {...lm, ...rm} : {...rm, ...lm}) : (localNewer ? {...rm, ...lm} : {...lm, ...rm});
+  meta.days = days; meta.imported = {...(rm.imported || {}), ...(lm.imported || {})}; meta.collapsed = meta.collapsed || {};
+  const RT = R.todo || {}, todo = {};
+  new Set([...Object.keys(TODO), ...Object.keys(RT)]).forEach(d => {
+    const m = new Map(); [...((localNewer ? RT : TODO)[d] || []), ...((localNewer ? TODO : RT)[d] || [])].forEach(x => { if (!tomb["todo/" + x.id]) m.set(x.id, x); });
+    if (m.size) todo[d] = [...m.values()];
+  });
+  const nights = new Map(); [...(R.sleep || []), ...(SLEEP.nights || [])].forEach(n => nights.set(n.date, n));
+  return {cols: out, meta, todo, nights: [...nights.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-120), tomb};
+}
+function syNormalize(){
+  const remap = new Map();
+  const group = (coll, keyOf) => { const by = new Map(); [...S[coll].values()].sort((a, b) => (a.created || 0) - (b.created || 0)).forEach(o => { if (remap.has(o.id)) return; const k = keyOf(o); if (!by.has(k)) by.set(k, o.id); else remap.set(o.id, by.get(k)); }); };
+  group("decks", d => d.name);
+  for (let pass = 0; pass < 4; pass++){ const before = remap.size; group("folders", f => (remap.get(f.parentId) || f.parentId || "") + "/" + f.name + "/" + (f.deckId ? (remap.get(f.deckId) || f.deckId) : "")); if (remap.size === before) break; }
+  if (!remap.size) return false;
+  COLLS.forEach(c => [...S[c].values()].forEach(o => { let ch = false; const n = {...o}; Object.keys(n).forEach(k => { if (k !== "id" && typeof n[k] === "string" && remap.has(n[k])){ n[k] = remap.get(n[k]); ch = true; } }); if (ch) S[c].set(o.id, n); }));
+  remap.forEach((to, from) => { S.decks.delete(from); S.folders.delete(from); SY.tomb["decks/" + from] = SY.tomb["folders/" + from] = Date.now(); });
+  return true;
+}
+async function syFind(){
+  const q = encodeURIComponent(`name='${SY_FILE}'`);
+  const j = await G.fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime,appProperties)&orderBy=modifiedTime%20desc`);
+  return (j.files || [])[0] || null;
+}
+async function syUpload(){
+  const p = syPayload(), meta = {name: SY_FILE, appProperties: {savedAt: String(p.savedAt), dev: devName}};
+  if (!SY.fileId) meta.parents = ["appDataFolder"];
+  const b = "centrale" + Math.random().toString(36).slice(2);
+  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(p)}\r\n--${b}--`;
+  const url = SY.fileId ? `https://www.googleapis.com/upload/drive/v3/files/${SY.fileId}?uploadType=multipart&fields=id` : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
+  const j = await G.fetch(url, {method: SY.fileId ? "PATCH" : "POST", headers: {"Content-Type": "multipart/related; boundary=" + b}, body});
+  SY.fileId = j.id; SY.base = p.savedAt; SY.dirty = false; SY.lastOk = Date.now(); sySave();
+}
+async function syRun(why = "pull"){
+  if (syBusy || !S.ready) return;
+  if (!G.has(DRIVE_SCOPE)){ refreshSync(); return; }
+  syBusy = true; syErr = ""; refreshSync();
+  try {
+    const f = await syFind();
+    if (!f){ SY.fileId = null; await syUpload(); return; }
+    SY.fileId = f.id;
+    const remoteAt = +((f.appProperties || {}).savedAt || 0);
+    if (remoteAt && remoteAt <= SY.base){ if (SY.dirty) await syUpload(); else { SY.lastOk = Date.now(); sySave(); } return; }
+    const R = await G.fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
+    const first = !SY.base, m = syMerge(R, first);
+    syApplying = true;
+    try {
+      COLLS.forEach(c => { S[c] = m.cols[c]; });
+      S.meta = m.meta; SY.tomb = m.tomb;
+      TODO = m.todo; try { localStorage.setItem(TODO_KEY, JSON.stringify(TODO)); } catch(e){}
+      SLEEP = {...SLEEP, nights: m.nights, connected: SLEEP.connected || !!m.nights.length}; try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){}
+      syNormalize();
+      _saveLocalSy();
+    } finally { syApplying = false; }
+    SY.base = R.savedAt || remoteAt || Date.now();
+    if (SY.dirty || first) await syUpload(); else { SY.lastOk = Date.now(); sySave(); }
+    replan(); setupFolders(); render();
+    if (first) toast(R.dev && R.dev !== devName ? `Synchronisé avec ton ${R.dev}.` : "Synchronisation activée.");
+  } catch(e){
+    console.error(e); syErr = e.code === 401 ? "expired" : "fail";
+  } finally { syBusy = false; refreshSync(); if (SY.dirty && SY.on && !syErr){ clearTimeout(syPushT); syPushT = setTimeout(() => syRun("push"), 5000); } }
+}
+const _refreshSyncSy = refreshSync;
+refreshSync = function(){
+  if (S.mode !== "local") return _refreshSyncSy();
+  if (!SY.on) return setSync("ok", "Synchroniser");
+  if (syBusy) return setSync("busy", "Synchronisation…");
+  if (!G.has(DRIVE_SCOPE) || syErr === "expired") return setSync("off", "Synchro en pause");
+  if (syErr) return setSync("off", "Synchro impossible");
+  if (SY.dirty) return setSync("busy", "Envoi…");
+  return setSync("ok", "Synchronisé");
+};
+document.addEventListener("click", e => { if (!e.target.closest("#sync") || S.mode !== "local") return;
+  if (!SY.on || !G.has(DRIVE_SCOPE)) G.login(SY.on ? "" : "consent", "sync"); else syRun("manual"); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !SY.on) return;
+  if (!G.tok()){
+    const busyUi = view.name === "study" || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
+    const last = +(sessionStorage.getItem("g-bounce") || 0);
+    if (!G.need() && !busyUi && Date.now() - last > 180000){ sessionStorage.setItem("g-bounce", String(Date.now())); G.login("none"); }
+    return;
+  }
+  if (Date.now() - (SY.lastOk || 0) > 30e3) syRun("resume");
+});
+setInterval(() => { if (SY.on && document.visibilityState === "visible" && G.tok() && Date.now() - (SY.lastOk || 0) > 120e3) syRun("tick"); }, 30e3);
+function gAfterBoot(){
+  const t = G.tok();
+  if (t && (t.scope || "").includes(DRIVE_SCOPE) && !SY.on){ SY.on = true; sySave(); }
+  if (t && (t.scope || "").includes(SLEEP_SCOPE) && !SLEEP.connected){ SLEEP.connected = true; try { localStorage.setItem(SLEEP_KEY, JSON.stringify(SLEEP)); } catch(e){} }
+  const after = localStorage.getItem("centrale-gafter"); localStorage.removeItem("centrale-gafter");
+  if (after && G.need() && G.need() !== "interaction_required" && G.need() !== "login_required") toast("Connexion Google annulée.");
+  refreshSync();
+  const sleepDue = SLEEP.connected && G.has(SLEEP_SCOPE) && (after === "sleep" || Date.now() - (SLEEP.syncedAt || 0) > 3 * 3600e3);
+  if (SY.on && t) syRun("boot").then(() => { if (sleepDue) syncSleep(false); });
+  else if (sleepDue) syncSleep(false);
+}
+const _startLocalSy = startLocal;
+startLocal = async function(){ await _startLocalSy(); try { gAfterBoot(); } catch(e){ console.error(e); } };
+
+/* ================= iPhone : aide à l'installation + défilement de la to do ================= */
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+function installHint(){
+  try { if (localStorage.getItem("centrale-ih-off") === "1") return ""; } catch(e){}
+  if (isStandalone()) return "";
+  const share = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>`;
+  if (isIOS) return `<div class="install-hint" role="note"><span class="ih-ic">${share}</span><div><b>Installe Centrale sur ton iPhone.</b><br>Touche ${share} Partager en bas de Safari, puis <b>« Sur l'écran d'accueil »</b>. L'app s'ouvrira en plein écran, comme une vraie app.</div><button class="x" data-ih-off aria-label="Masquer">×</button></div>`;
+  if (window.innerWidth > 900) return `<div class="install-hint" role="note"><img src="img/qr-iphone.png" alt="Code QR vers Centrale"><div><b>Centrale existe aussi sur iPhone.</b><br>Scanne ce code avec l'appareil photo de ton iPhone, ouvre le lien dans Safari, puis touche Partager → <b>« Sur l'écran d'accueil »</b>. Puis touche « Connecter mon compte Google » (carte Sommeil) sur ton Mac et sur ton iPhone : tes cartes seront synchronisées.</div><button class="x" data-ih-off aria-label="Masquer">×</button></div>`;
+  return "";
+}
+const _themePillIh = themePill;
+themePill = function(){ return installHint() + _themePillIh(); };
+document.addEventListener("click", e => { if (e.target.closest("[data-ih-off]")){ try { localStorage.setItem("centrale-ih-off", "1"); } catch(err){} const h = e.target.closest(".install-hint"); if (h) h.remove(); } });
+function tdCenterToday(){
+  if (!window.matchMedia("(max-width:700px)").matches) return;
+  const g = document.querySelector(".td-grid"), t = g && g.querySelector(".td-day.today");
+  if (g && t) g.scrollLeft = t.offsetLeft - (g.clientWidth - t.clientWidth) / 2;
+}
+const _renderIh = render;
+render = function(){ const r = _renderIh.apply(this, arguments); requestAnimationFrame(tdCenterToday); return r; };
+const _refreshTodoIh = refreshTodo;
+refreshTodo = function(focusIso){ const g = document.querySelector(".td-grid"), sl = g ? g.scrollLeft : 0; _refreshTodoIh(focusIso); const g2 = document.querySelector(".td-grid"); if (g2) g2.scrollLeft = sl; };
 
 boot();
 })();
