@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="fr" data-theme="light" style="color-scheme:light">
+<html lang="fr" data-theme="glass">
+<script>(function(){var t="glass";try{t=localStorage.getItem("centrale-theme")||"glass"}catch(e){}document.documentElement.setAttribute("data-theme",t);})();</script>
 <meta charset="utf-8">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <title>Centrale</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4f4f1">
+<meta name="theme-color" content="#4a6383">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Centrale">
@@ -13,7 +14,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 48%27%3E%3Ccircle cx=%2724%27 cy=%2730%27 r=%279%27 fill=%27none%27 stroke=%27%231f4fb0%27 stroke-width=%274%27/%3E%3Cpath d=%27M24 21 C13 16.5 14 7 32 8.2%27 fill=%27none%27 stroke=%27%231f4fb0%27 stroke-width=%274%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* Atelier : fond papier, une seule couleur d'accent (bleu), titres en Instrument Serif, chiffres en JetBrains Mono. */
 :root{
@@ -721,6 +722,76 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.01em}
 .gc.off{border-style:dashed}
 .blk .g{font-size:10px;color:var(--ink-3)}
 .extra-study{border-top:1px solid var(--line-2);padding-top:14px}
+/* ===== Thème « Verre » : montagnes + panneaux en verre dépoli (Centrale OS) ===== */
+.nav button svg{display:none}
+:root[data-theme="glass"]{
+  --bg:transparent; --head:rgba(26,38,56,.42); --surface:rgba(28,41,60,.44); --surface-2:rgba(255,255,255,.08); --line:rgba(255,255,255,.18); --line-2:rgba(255,255,255,.12); --line-3:rgba(255,255,255,.28);
+  --ink:#ffffff; --ink-2:rgba(255,255,255,.84); --ink-3:rgba(255,255,255,.66);
+  --accent:#b9cdff; --accent-2:#d8e3ff; --accent-soft:rgba(255,255,255,.14); --accent-line:rgba(255,255,255,.34); --accent-ink:#13213a;
+  --r1:rgba(255,255,255,.18); --r2:rgba(185,205,255,.55); --r3:#9fbaff; --r4:#ffffff; --never:rgba(255,255,255,.1);
+  --ok:#9fd0ff; --bad:#ffab8a; --pos:#8fe3b0; --late:#ffb08a;
+  --new:#9fd0ff; --learn:#ffb990; --due:#8fe3b0; --warn:#ffd88a;
+  --again:#ff9c86; --hard:#ffd27a; --good:#8fe3b0; --easy:#b9cdff;
+  --again-bg:rgba(255,120,95,.2); --hard-bg:rgba(255,200,100,.18); --good-bg:rgba(110,220,160,.18); --easy-bg:rgba(160,190,255,.2);
+  --shadow-1:none; --shadow-2:0 20px 50px -20px rgba(5,15,30,.55);
+  --s1:#b9cdff; --s2:#ffb990; --s3:#8fe3b0; --s4:#d2b8ff; --s5:#ffd88a; --s6:#8fe6f0; --s7:#ffadd2; --s8:#d9dde6;
+  --logo:#ffffff;
+  --f-ui:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --f-disp:"Inter",system-ui,sans-serif; --f-num:"Inter",system-ui,sans-serif;
+  color-scheme:dark;
+}
+[data-theme="glass"] body{background:#55708f}
+[data-theme="glass"] body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(18,32,54,.18),rgba(14,24,40,.42)),url(img/montagne.jpg) center/cover no-repeat}
+[data-theme="glass"] .shell{position:relative;z-index:0}
+[data-theme="glass"] :is(.box,.kstrip,.panel,.card,.tile,.asst,.blk,.gc,.qs,.input,.sess,.topbar,.tabbar){-webkit-backdrop-filter:blur(24px) saturate(1.25);backdrop-filter:blur(24px) saturate(1.25)}
+[data-theme="glass"] :is(.box,.kstrip,.panel,.card,.tile,.asst){border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),var(--shadow-2);border-radius:22px}
+[data-theme="glass"] :is(.menu,.modal){background:rgba(22,32,48,.9);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,.2)}
+[data-theme="glass"] .sess{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.34);border-radius:22px}
+[data-theme="glass"] .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26);color:#fff}
+[data-theme="glass"] .btn:hover{background:rgba(255,255,255,.2)}
+[data-theme="glass"] .btn.primary{background:#fff;border-color:#fff;color:#1b2a40}
+[data-theme="glass"] .btn.primary:hover{background:#e8eefb;border-color:#e8eefb}
+[data-theme="glass"] .input,[data-theme="glass"] .a-form textarea{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.24);color:#fff}
+[data-theme="glass"] ::placeholder{color:rgba(255,255,255,.6)}
+[data-theme="glass"] h1,[data-theme="glass"] h2{letter-spacing:-.025em}
+[data-theme="glass"] .d-hello h1{font-weight:600;font-size:56px;letter-spacing:-.04em;text-shadow:0 2px 24px rgba(10,25,45,.35)}
+[data-theme="glass"] .d-hello h1 em{font-style:normal;color:rgba(255,255,255,.62)}
+[data-theme="glass"] .d-hello :is(.d-date,p){text-shadow:0 1px 14px rgba(10,25,45,.4)}
+[data-theme="glass"] .box h2,[data-theme="glass"] .panel-h h2{font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+[data-theme="glass"] .kpi .v,[data-theme="glass"] .sl-big{font-weight:300;letter-spacing:-.04em}
+[data-theme="glass"] .brand svg *{stroke:#fff}
+@media (min-width:901px){
+  [data-theme="glass"] .topbar{position:fixed;left:20px;top:20px;bottom:20px;width:68px;border:1px solid rgba(255,255,255,.22);border-radius:24px;z-index:40}
+  [data-theme="glass"] .top-in{flex-direction:column;height:100%;max-width:none;padding:16px 0;gap:8px;align-items:center}
+  [data-theme="glass"] .brand{width:44px;height:44px;justify-content:center;border-radius:13px;background:rgba(255,255,255,.18);margin-bottom:10px}
+  [data-theme="glass"] .brand span{display:none}
+  [data-theme="glass"] .brand svg{width:26px;height:26px}
+  [data-theme="glass"] .nav{flex-direction:column;flex:0 0 auto;gap:6px}
+  [data-theme="glass"] .nav button{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:13px;color:#fff}
+  [data-theme="glass"] .nav button span{display:none}
+  [data-theme="glass"] .nav button svg{display:block;width:20px;height:20px}
+  [data-theme="glass"] .nav button[aria-current="page"]{background:rgba(255,255,255,.24)}
+  [data-theme="glass"] .nav button:hover{background:rgba(255,255,255,.14)}
+  [data-theme="glass"] .qs{display:none}
+  [data-theme="glass"] #top-add{width:44px;height:44px;padding:0;font-size:0;gap:0;border-radius:13px}
+  [data-theme="glass"] #top-add svg{width:20px;height:20px}
+  [data-theme="glass"] .sync{margin-top:auto;flex-direction:column}
+  [data-theme="glass"] .sync span:last-child{display:none}
+  [data-theme="glass"] .main{padding-left:108px}
+  [data-theme="glass"] #app{max-width:1440px;padding-inline:20px 36px;padding-block:28px 60px}
+}
+@media (max-width:900px){
+  [data-theme="glass"] .topbar{background:rgba(26,38,56,.5);border-bottom:1px solid rgba(255,255,255,.15)}
+  [data-theme="glass"] .tabbar{background:rgba(22,32,48,.62);border-top:1px solid rgba(255,255,255,.15)}
+  [data-theme="glass"] .tabbar button[aria-current="page"]{color:#fff}
+  [data-theme="glass"] .d-hello h1{font-size:38px}
+}
+.thm{display:flex;justify-content:flex-end}
+.thm-in{display:flex;gap:2px;padding:4px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px;font-weight:500}
+.thm-in button{border:0;background:none;padding:6px 13px;border-radius:999px;color:var(--ink-2)}
+.thm-in button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+[data-theme="glass"] .thm-in{background:rgba(28,41,60,.44);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+[data-theme="glass"] .thm-in button{color:#fff}
+[data-theme="glass"] .thm-in button[aria-pressed="true"]{background:rgba(255,255,255,.92);color:#22324a}
 </style>
 
 <div class="shell">
@@ -1185,7 +1256,7 @@ function go(name, opts = {}){
 function renderNav(){
   const cur = view.name === "study" ? (session && session.deckId !== ALL && !session.custom ? "decks" : "home") : view.name === "overview" ? "decks" : view.name === "stats" ? "home" : view.name;
   const btn = (n, short) => `<button data-nav="${n.id}" ${n.id === cur ? 'aria-current="page"' : ""}>${short ? ic(n.icon) : ""}<span>${short && n.short || n.label}</span></button>`;
-  $("#nav").innerHTML = NAV.map(n => btn(n, false)).join("");
+  $("#nav").innerHTML = NAV.map(n => btn(n, false).replace("<button ", `<button title="${n.label}" `).replace("><span>", ">" + ic(n.icon) + "<span>")).join("");
   $("#tabbar").innerHTML = TABS.map(n => btn(n, true)).join("");
   $$("[data-nav]").forEach(b => b.onclick = () => go(b.dataset.nav));
 }
@@ -1449,7 +1520,7 @@ function renderDashboard(){
   /* --- cartes qui résistent --- */
   const leech = cards.filter(c => (c.lapses || 0) > 0).sort((a, b) => b.lapses - a.lapses || (b.lastAt || 0) - (a.lastAt || 0));
 
-  app.innerHTML = localBanner() + `<div class="dash rise">
+  app.innerHTML = localBanner() + `<div class="dash rise">${themePill()}
     <section class="d-hero">
       <div class="d-intro">
         <div class="d-hello">
@@ -3861,6 +3932,16 @@ briefing = function(){
   const say = ln.asleep >= 7 * 60 ? `Vous avez dormi ${JB.sayDur(ln.asleep)} cette nuit, monsieur : c'est une bonne base pour attaquer.` : ln.asleep >= 6 * 60 ? `Vous avez dormi ${JB.sayDur(ln.asleep)} cette nuit, un peu juste : je vous conseille de vous coucher plus tôt ce soir.` : `Seulement ${JB.sayDur(ln.asleep)} de sommeil cette nuit, monsieur. Faites l'essentiel aujourd'hui et couchez-vous tôt, le sommeil fixe ce que vous apprenez.`;
   const i = base.indexOf(". "); return i > 0 ? base.slice(0, i + 2) + say + " " + base.slice(i + 2) : say + " " + base;
 };
+
+/* ================= sélecteur de thème (Verre / Clair / Nuit) ================= */
+function themePill(){
+  const t = document.documentElement.getAttribute("data-theme") || "glass";
+  const b = (id, l) => `<button data-thm="${id}" aria-pressed="${t === id}">${l}</button>`;
+  return `<div class="thm"><div class="thm-in" role="group" aria-label="Thème">${b("glass", "Verre")}${b("light", "Clair")}${b("dark", "Nuit")}</div></div>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-thm]"); if (!b) return;
+  const t = b.dataset.thm; document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("centrale-theme", t); } catch(err){}
+  document.querySelectorAll("[data-thm]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.thm === t))); });
 
 boot();
 })();
