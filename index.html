@@ -1538,6 +1538,7 @@ function renderDashboard(){
       <aside class="sess" aria-label="Session du jour">${sess}</aside>
     </section>
 
+    ${todoCardHtml()}
     <section class="d-row r2">
       <article class="box">
         <div class="box-h"><div><h2>Progression</h2><span class="s">Cartes découvertes et acquises, toutes matières</span></div>
@@ -3946,6 +3947,65 @@ function themePill(){
 document.addEventListener("click", e => { const b = e.target.closest("[data-thm]"); if (!b) return;
   const t = b.dataset.thm; document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("centrale-theme", t); } catch(err){}
   document.querySelectorAll("[data-thm]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.thm === t))); });
+
+/* ================= To do de la semaine (accueil) ================= */
+const TODO_KEY = "centrale-todo-v1";
+let TODO = (() => { try { return JSON.parse(localStorage.getItem(TODO_KEY)) || {}; } catch(e){ return {}; } })();
+let todoWeek = 0;
+const saveTodo = () => { try { localStorage.setItem(TODO_KEY, JSON.stringify(TODO)); } catch(e){} };
+function todoMonday(){ const t = realToday(), dow = (new Date(t * DAY).getUTCDay() + 6) % 7; return t - dow + todoWeek * 7; }
+function todoCardHtml(){
+  const mon = todoMonday(), today = realToday();
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const n = mon + i, iso = isoDay(n), items = TODO[iso] || [], isT = n === today, past = n < today;
+    const left = items.filter(x => !x.done).length;
+    return `<div class="td-day ${isT ? "today" : ""} ${past ? "past" : ""}" data-td-day="${iso}">
+      <div class="td-h"><span class="td-dn">${capFirst(fmtDate(n, {weekday: "short"})).replace(".", "")}</span><span class="td-dd">${fmtDate(n, {day: "numeric", month: "short"})}</span>${left ? `<span class="td-n">${left}</span>` : ""}</div>
+      <ul class="td-list">${items.map(x => `<li class="${x.done ? "done" : ""}"><button class="td-ck" data-td-ck="${iso}|${x.id}" aria-label="${x.done ? "Décocher" : "Cocher"} : ${esc(x.t)}" aria-pressed="${!!x.done}"></button><span>${esc(x.t)}</span><button class="td-x" data-td-x="${iso}|${x.id}" aria-label="Supprimer : ${esc(x.t)}">×</button></li>`).join("")}</ul>
+      <input class="td-in" data-td-in="${iso}" placeholder="+ Ajouter" aria-label="Ajouter une tâche pour ${fmtDate(n, {weekday: "long", day: "numeric", month: "long"})}" autocomplete="off">
+    </div>`;
+  }).join("");
+  const sun = mon + 6, tot = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + (TODO[isoDay(mon + i)] || []).length, 0), done = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + (TODO[isoDay(mon + i)] || []).filter(x => x.done).length, 0);
+  return `<article class="box td-box"><div class="box-h"><div><h2>To do</h2><span class="s">Semaine du ${fmtDate(mon, {day: "numeric", month: "long"})} au ${fmtDate(sun, {day: "numeric", month: "long"})}${tot ? ` · ${done}/${tot} faites` : ""}</span></div>
+    <div class="td-nav"><button class="lnk" data-td-w="-1" aria-label="Semaine précédente">‹</button>${todoWeek ? `<button class="lnk" data-td-w="0">Cette semaine</button>` : ""}<button class="lnk" data-td-w="1" aria-label="Semaine suivante">›</button></div></div>
+    <div class="td-grid">${days}</div></article>`;
+}
+function refreshTodo(focusIso){ const el = document.querySelector(".td-box"); if (!el) return; el.outerHTML = todoCardHtml(); if (focusIso){ const i = document.querySelector(`[data-td-in="${focusIso}"]`); if (i) i.focus(); } }
+document.addEventListener("keydown", e => {
+  const inp = e.target.closest && e.target.closest("[data-td-in]"); if (!inp || e.key !== "Enter") return;
+  const t = inp.value.trim(); if (!t) return; e.preventDefault();
+  const iso = inp.dataset.tdIn; TODO[iso] = [...(TODO[iso] || []), {id: Date.now().toString(36), t, done: false}]; saveTodo(); refreshTodo(iso);
+});
+document.addEventListener("click", e => {
+  const ck = e.target.closest("[data-td-ck]"), x = e.target.closest("[data-td-x]"), w = e.target.closest("[data-td-w]");
+  if (ck){ const [iso, id] = ck.dataset.tdCk.split("|"); TODO[iso] = (TODO[iso] || []).map(it => it.id === id ? {...it, done: !it.done} : it); saveTodo(); refreshTodo(); }
+  else if (x){ const [iso, id] = x.dataset.tdX.split("|"); TODO[iso] = (TODO[iso] || []).filter(it => it.id !== id); if (!TODO[iso].length) delete TODO[iso]; saveTodo(); refreshTodo(); }
+  else if (w){ const v = +w.dataset.tdW; todoWeek = v === 0 ? 0 : todoWeek + v; refreshTodo(); }
+});
+(function(){ const st = document.createElement("style"); st.textContent = `
+.td-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.td-day{display:flex;flex-direction:column;gap:8px;padding:12px 10px;border-radius:14px;background:var(--surface-2);border:1px solid transparent;min-height:150px}
+.td-day.today{border-color:var(--accent-line);background:var(--accent-soft)}.td-day.past{opacity:.7}
+.td-h{display:flex;align-items:baseline;gap:6px}.td-dn{font-weight:600;font-size:13px}.td-dd{font-size:12px;color:var(--ink-3)}
+.td-n{margin-left:auto;font-size:11px;font-weight:600;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--bg)}
+.td-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.td-list li{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.35}
+.td-list li span{flex:1;min-width:0;overflow-wrap:anywhere}.td-list li.done span{text-decoration:line-through;color:var(--ink-3)}
+.td-ck{flex:none;width:16px;height:16px;margin-top:1px;border-radius:5px;border:1.5px solid var(--ink-3);background:none;padding:0;position:relative}
+.td-ck[aria-pressed="true"]{background:var(--ink);border-color:var(--ink)}
+.td-ck[aria-pressed="true"]::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--bg);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.td-x{flex:none;border:0;background:none;color:var(--ink-3);padding:0 2px;font-size:15px;line-height:1;opacity:0}.td-list li:hover .td-x,.td-x:focus{opacity:1}
+.td-in{margin-top:auto;width:100%;box-sizing:border-box;border:0;border-top:1px dashed var(--line-3);background:none;padding:7px 2px 0;font-size:12.5px;color:var(--ink);outline:0}
+.td-nav{display:flex;gap:4px;align-items:center}.td-nav .lnk{font-size:15px}
+@media (max-width:1100px){.td-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){.td-grid{grid-template-columns:1fr}.td-day{min-height:0}.td-x{opacity:1}}`; document.head.appendChild(st); })();
+/* Jarvis connaît la to do de la semaine */
+const _ctxTextTd = ctxText;
+ctxText = function(){
+  const mon = todoMonday() - todoWeek * 7, l = [];
+  for (let i = 0; i < 7; i++){ const iso = isoDay(mon + i), it = (TODO[iso] || []); if (it.length) l.push(`${iso} : ${it.map(x => x.t + (x.done ? " (fait)" : "")).join(" ; ")}`); }
+  return _ctxTextTd() + (l.length ? "\nTO DO DE LA SEMAINE (notée par Thomas sur l'accueil) :\n" + l.join("\n") : "");
+};
 
 boot();
 })();
