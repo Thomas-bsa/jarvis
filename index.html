@@ -3719,7 +3719,7 @@ function placementOnly(r){
 }
 
 /* ================= Sommeil : Google Health API (Fitbit Air) ================= */
-const SLEEP_CLIENT_ID = "__CLIENT_ID__";
+const SLEEP_CLIENT_ID = "268186439228-7aj5f3h0hq69g0tnffr7si8b000ehba8.apps.googleusercontent.com";
 const SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly";
 const SLEEP_KEY = "centrale-sommeil-v1";
 const SLEEP_GOAL = 8 * 60;
@@ -3815,12 +3815,12 @@ function sleepCardHtml(){
   }
   const max = Math.max(SLEEP_GOAL + 60, ...wk.map(d => d.n ? d.n.inBed : 0));
   const bars = wk.map(d => { const a = d.n ? d.n.asleep : 0, h = Math.round(a / max * 100);
-    return `<div class="sl-bar" title="${d.n ? hmDur(a) : "pas de donnée"}"><div class="sl-col"><i style="height:${h}%;${a && a < 6 * 60 ? "background:var(--r1,#e07a5f)" : ""}"></i><em style="bottom:${Math.round(SLEEP_GOAL / max * 100)}%"></em></div><span>${d.lbl}</span></div>`; }).join("");
+    return `<div class="sl-bar" title="${d.n ? hmDur(a) : "pas de donnée"}"><div class="sl-col"><i style="height:${h}%;${a && a < 6 * 60 ? "background:#E8946F" : ""}"></i><em style="bottom:${Math.round(SLEEP_GOAL / max * 100)}%"></em></div><span>${d.lbl}</span></div>`; }).join("");
   let main = `<p class="muted" style="margin:0;font-size:14px">Pas encore de nuit enregistrée pour cette nuit.</p>`;
   if (ln){
     const tot = Math.max(1, ln.deep + ln.light + ln.rem + ln.awake) || 1;
     const seg = (v, c, l) => v ? `<i style="flex:${v};background:${c}" title="${l} ${hmDur(v)}"></i>` : "";
-    main = `<div class="sl-top"><div><span class="sl-big num">${hmDur(ln.asleep)}</span><span class="muted" style="font-size:13px"> de sommeil · ${ln.bed} → ${ln.wake}</span></div>
+    main = `<div class="sl-top"><div><span class="sl-big">${hmDur(ln.asleep)}</span><span class="muted" style="font-size:13px"> de sommeil · ${ln.bed} → ${ln.wake}</span></div>
       <span class="sl-chip ${ln.asleep >= 7 * 60 ? "ok" : ln.asleep >= 6 * 60 ? "mid" : "low"}">${ln.asleep >= 7 * 60 ? "Bonne nuit" : ln.asleep >= 6 * 60 ? "Un peu courte" : "Nuit courte"}</span></div>
       ${tot > 1 ? `<div class="sl-stg">${seg(ln.deep, "var(--accent)", "Profond")}${seg(ln.rem, "var(--r3,#7aa2ff)", "Paradoxal")}${seg(ln.light, "var(--accent-line,#b9c9f5)", "Léger")}${seg(ln.awake, "var(--line-3,#d8d8d8)", "Éveil")}</div>
       <div class="sl-lg"><span><b style="background:var(--accent)"></b>Profond ${hmDur(ln.deep)}</span><span><b style="background:var(--r3,#7aa2ff)"></b>Paradoxal ${hmDur(ln.rem)}</span><span><b style="background:var(--accent-line,#b9c9f5)"></b>Léger ${hmDur(ln.light)}</span><span><b style="background:var(--line-3,#d8d8d8)"></b>Éveil ${hmDur(ln.awake)}</span></div>` : ""}`;
@@ -3828,7 +3828,7 @@ function sleepCardHtml(){
   return `<article class="box sl-box"><div class="box-h"><div><h2>Sommeil</h2>${status}</div>${btn}</div>
     ${main}
     <div class="sl-wk"><div class="sl-bars">${bars}</div>
-      ${st ? `<div class="sl-kp"><div><b class="num">${hmDur(st.avg)}</b><span>moyenne 7 j</span></div><div><b class="num">${hmDur(st.debt)}</b><span>manque vs 8 h</span></div><div><b class="num">${st.bedAvg}</b><span>coucher moyen${st.reg > 45 ? " · irrégulier" : ""}</span></div></div>` : ""}</div>
+      ${st ? `<div class="sl-kp"><div><b>${hmDur(st.avg)}</b><span>moyenne 7 j</span></div><div><b>${hmDur(st.debt)}</b><span>manque vs 8 h</span></div><div><b>${st.bedAvg}</b><span>coucher moyen${st.reg > 45 ? " · irrégulier" : ""}</span></div></div>` : ""}</div>
   </article>`;
 }
 function fmtSync(t){ const m = Math.round((Date.now() - t) / 60e3); return m < 2 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 24 * 60 ? `il y a ${Math.round(m / 60)} h` : `le ${fmtDate(dayNum(t), {day: "numeric", month: "short"})}`; }
@@ -3838,7 +3838,7 @@ planTodayHtml = function(){ return sleepCardHtml() + _planTodaySl(); };
 document.addEventListener("click", e => { if (e.target.closest("#sl-sync")) syncSleep(true); });
 (function(){ const st = document.createElement("style"); st.textContent = `
 .sl-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.sl-big{font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1}
-.sl-chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface-2)}.sl-chip.ok{color:var(--accent)}.sl-chip.low{color:#b4532a}
+.sl-chip{white-space:nowrap;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface-2)}.sl-chip.ok{color:var(--accent)}.sl-chip.low{color:#b4532a}
 .sl-stg{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px}.sl-stg i{display:block}
 .sl-lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-2)}.sl-lg b{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
 .sl-wk{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:end}.sl-bars{display:flex;gap:8px;height:92px}
