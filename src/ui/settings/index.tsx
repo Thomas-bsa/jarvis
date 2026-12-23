@@ -197,7 +197,7 @@ function HandsFree() {
   return (
     <Switch
       label="Répondre à son nom"
-      hint="Dis « Delta » et la conversation s'ouvre, sans rien toucher, tant que cette page est à l'écran. L'écoute du nom utilise la reconnaissance vocale de ton navigateur ; Chrome l'envoie à Google."
+      hint="Dis « Delta » et la conversation s'ouvre, sans rien toucher, tant que l'application est à l'écran. L'écoute du nom utilise la reconnaissance vocale de ton navigateur ; Chrome l'envoie à Google."
       checked={on}
       onChange={(x) => engine.handsFree(x)}
     />

@@ -25,7 +25,7 @@ export const deviceTools: Tool[] = [
       // The phone may be locked by then: a notification takes over (the app cancels it if it is open).
       if (total >= 90) {
         const at = addMinutes(now(profile.city.tz), Math.ceil(total / 60) + 1);
-        await db.put("reminder", id, { text: `${name} : c'est terminé.`, at, repeat: "jamais", sent: null });
+        await db.put("reminder", id, { text: `${name} : c'est terminé.`, at, repeat: "jamais", sent: null, timer: true });
       }
       return yes(`Minuteur « ${name} » lancé : ${total < 60 ? `${total} secondes` : duration(total / 60)}.`, {
         effect: { do: "minuteur", id, name, end: Date.now() + total * 1000, total },

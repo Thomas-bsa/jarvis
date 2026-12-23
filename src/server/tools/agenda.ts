@@ -27,10 +27,11 @@ export async function agendaBetween(from: Day, to: Day, profile: Profile): Promi
   return { items: sortOccurrences([...occurrences(event, from, to), ...linked.flat()]), silent };
 }
 
-export async function remindersBetween(from: Local, to: Local) {
+/** Countdowns are left out unless asked for: they already show on screen. */
+export async function remindersBetween(from: Local, to: Local, timers = false) {
   const out: { id: string; text: string; at: Local; repeat: Repeat }[] = [];
   for (const r of await db.all("reminder")) {
-    if (r.sent && r.repeat === "jamais") continue;
+    if ((r.sent && r.repeat === "jamais") || (r.timer && !timers)) continue;
     for (let at: Local | null = r.at; at && at <= to; at = nextTime(r.at, r.repeat, at)) {
       if (at >= from) out.push({ id: r.id, text: r.text, at, repeat: r.repeat });
     }

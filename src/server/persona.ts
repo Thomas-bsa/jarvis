@@ -70,7 +70,7 @@ export async function context(p: Profile): Promise<string> {
   const today = dayOf(current);
   const [{ items }, reminders, urgent, { fact, protocol, connection }, talks] = await Promise.all([
     agendaBetween(today, addDays(today, 2), p),
-    remindersBetween(current, `${addDays(today, 2)}T23:59`),
+    remindersBetween(current, `${addDays(today, 2)}T23:59`, true),
     urgentItems(tz),
     db.several("fact", "protocol", "connection"),
     db.all("talk", { newest: true, limit: 5, omit: ["lines"] }),

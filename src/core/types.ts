@@ -83,6 +83,8 @@ export interface Reminder {
   repeat: Repeat;
   /** Set once the last notification has gone out. */
   sent: string | null;
+  /** Backs up a countdown on screen, in case the app is closed by then. */
+  timer?: boolean;
 }
 
 export interface Calendar {
