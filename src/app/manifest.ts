@@ -2,18 +2,23 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Jarvis",
-    short_name: "Jarvis",
-    description: "Assistant personnel : travail, sommeil, sport.",
+    id: "/",
+    name: "Delta",
+    short_name: "Delta",
+    description: "Ton intelligence artificielle personnelle, avec une voix humaine.",
+    lang: "fr",
     start_url: "/",
     display: "standalone",
-    background_color: "#05080D",
-    theme_color: "#05080D",
-    lang: "fr",
+    background_color: "#05070b",
+    theme_color: "#05070b",
     icons: [
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icones/delta-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icones/delta-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icones/delta-plein-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    shortcuts: [
+      { name: "Ma journée", url: "/journee" },
+      { name: "Mémoire", url: "/memoire" },
     ],
   };
 }

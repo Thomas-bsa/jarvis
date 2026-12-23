@@ -1,0 +1,251 @@
+// Everything Delta knows, in one place. Dates written by people are local
+// strings ("2026-12-24T08:30"), read in the owner's time zone: a weekly 8:00
+// stays at 8:00 all year, whatever happens to the clocks.
+
+export type Day = string; // "YYYY-MM-DD"
+export type Local = string; // "YYYY-MM-DDTHH:MM"
+
+// ---------- Owner ----------
+
+export type Gender = "f" | "m";
+
+export interface Voice {
+  /** Speaker name sent to Gemini. */
+  id: string;
+  label: string;
+  gender: Gender;
+  /** A few French words on how it sounds. */
+  style: string;
+}
+
+export interface City {
+  name: string;
+  lat: number;
+  lon: number;
+  tz: string;
+}
+
+export interface Profile {
+  born: boolean;
+  name: string;
+  /** How Delta addresses the owner: "Thomas", "Monsieur", "Patron"… */
+  callMe: string;
+  tone: "tu" | "vous";
+  /** Grammatical agreement: masculine, feminine, or avoided. */
+  grammar: "m" | "f" | "n";
+  city: City;
+  voice: Voice;
+  traits: { humour: number; candour: number; brevity: number };
+  /** Keep the text of conversations. */
+  keepTalks: boolean;
+  /** Learn lasting facts from conversations. */
+  learn: boolean;
+  /** Can the owner cut Delta off by speaking? Off = better on noisy speakers. */
+  bargeIn: boolean;
+  sounds: boolean;
+  /** Minutes of warning before an appointment, 0 = never. */
+  warnBefore: number;
+}
+
+// ---------- Agenda ----------
+
+export const REPEATS = ["jamais", "jour", "ouvres", "semaine", "mois", "an"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
+export interface AgendaEvent {
+  title: string;
+  start: Local;
+  end: Local | null;
+  allDay: boolean;
+  place: string;
+  notes: string;
+  repeat: Repeat;
+  /** Days removed from a series. */
+  except: Day[];
+}
+
+/** One dated appearance of an event, from Delta's agenda or a linked calendar. */
+export interface Occurrence {
+  id: string;
+  title: string;
+  start: Local;
+  end: Local | null;
+  allDay: boolean;
+  place: string;
+  repeat: Repeat;
+  /** Name of the linked calendar, or null for Delta's own agenda. */
+  calendar: string | null;
+}
+
+export interface Reminder {
+  text: string;
+  at: Local;
+  repeat: Repeat;
+  /** Set once the last notification has gone out. */
+  sent: string | null;
+}
+
+export interface Calendar {
+  name: string;
+  url: string;
+}
+
+// ---------- Lists, notes, memory ----------
+
+export interface ListItem {
+  list: string;
+  text: string;
+  done: boolean;
+  due: Day | null;
+}
+
+export interface Note {
+  title: string;
+  body: string;
+}
+
+export interface Fact {
+  text: string;
+  /** Told by the owner, or picked up by Delta after a conversation. */
+  from: "dit" | "appris";
+}
+
+export const MEMORY_VIEWS = ["faits", "notes", "conversations"] as const;
+export type MemoryView = (typeof MEMORY_VIEWS)[number];
+
+export interface Line {
+  who: "moi" | "delta";
+  text: string;
+}
+
+export interface Talk {
+  start: string;
+  end: string;
+  lines: Line[];
+  title: string;
+  summary: string;
+  /** Has Delta written the title, the summary and the facts? */
+  digested: boolean;
+}
+
+// ---------- Protocols and connections ----------
+
+export interface Protocol {
+  name: string;
+  instruction: string;
+  /** "07:15", or null when it only runs on request. */
+  time: string | null;
+  /** 1 = Monday … 7 = Sunday. */
+  days: number[];
+  active: boolean;
+}
+
+/** What a scheduled protocol produced while nobody was there. */
+export interface Brief {
+  protocol: string;
+  title: string;
+  text: string;
+  at: string;
+  heard: boolean;
+}
+
+/** Something outside Delta that it can trigger: lights, a scenario, a script… */
+export interface Connection {
+  name: string;
+  description: string;
+  url: string;
+  method: "GET" | "POST" | "PUT";
+  /** JSON or text; {valeur} is replaced by what was asked. */
+  body: string;
+  /** One header, e.g. "Authorization: Bearer …". */
+  header: string;
+}
+
+// ---------- What Delta puts on screen ----------
+
+export interface WeatherHour {
+  time: string;
+  temp: number;
+  rain: number;
+  sky: Sky;
+}
+export interface WeatherDay {
+  day: Day;
+  min: number;
+  max: number;
+  rain: number;
+  sky: Sky;
+}
+export type Sky = "soleil" | "nuit" | "eclaircies" | "nuages" | "brume" | "pluie" | "averses" | "neige" | "orage";
+
+export interface Weather {
+  place: string;
+  now: { temp: number; feels: number; wind: number; sky: Sky; words: string };
+  hours: WeatherHour[];
+  days: WeatherDay[];
+  sunrise: string;
+  sunset: string;
+}
+
+export interface NewsItem {
+  title: string;
+  source: string;
+  url: string;
+  at: string;
+}
+
+export type PanelBody =
+  | { kind: "tableau"; markdown: string }
+  | { kind: "agenda"; from: Day; to: Day; items: Occurrence[]; reminders: { text: string; at: Local }[] }
+  | { kind: "liste"; items: { id: string; text: string; done: boolean; due: Day | null; list: string }[] }
+  | { kind: "meteo"; weather: Weather }
+  | { kind: "actualites"; items: NewsItem[] }
+  | { kind: "fiche"; text: string; image: string | null; url: string }
+  | { kind: "courbe"; functions: string[]; min: number; max: number }
+  | { kind: "lien"; label: string; url: string; detail: string }
+  | { kind: "photo"; src: string };
+
+export type Panel = { id: string; title: string } & PanelBody;
+export type NewPanel = { title: string } & PanelBody;
+
+/** Something only the device can do. */
+export type Effect =
+  | { do: "minuteur"; id: string; name: string; end: number; total: number }
+  | { do: "arreter-minuteur"; name: string }
+  | { do: "camera"; on: boolean; facing: "user" | "environment" }
+  | { do: "effacer" }
+  | { do: "page"; path: string }
+  /** Start the conversation again at once, with the new voice. */
+  | { do: "relancer" }
+  | { do: "terminer" };
+
+export interface ToolResult {
+  ok: boolean;
+  /** What Delta hears back. */
+  message: string;
+  panel?: NewPanel;
+  effect?: Effect;
+  /** The pages on screen show data that has just changed. */
+  changed?: boolean;
+}
+
+// ---------- Live voice ----------
+
+export interface LiveAttempt {
+  label: string;
+  model: string;
+  /** Slow tools may answer later, with a chosen timing. */
+  async: boolean;
+  setup: Record<string, unknown>;
+}
+
+export interface LiveTicket {
+  url: string;
+  attempts: LiveAttempt[];
+  expires: number;
+  /** Tools that work while Delta keeps talking. */
+  aside: string[];
+}
+
+/** Tools that run while Delta keeps talking, and how their answer lands. */
+export type Timing = "SILENT" | "WHEN_IDLE" | "INTERRUPT";

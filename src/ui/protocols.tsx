@@ -1,0 +1,308 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useOptimistic, useState } from "react";
+import { clock, dayOf, daysWords, nearDay } from "@/core/time";
+import type { Connection, Local, Protocol } from "@/core/types";
+import { deleteConnection, deleteProtocol, saveConnection, saveProtocol, switchProtocol, tryConnection } from "@/server/actions/automation";
+import { engine } from "./engine";
+import { Icon } from "./icons";
+import { Button, Choice, Field, IconButton, Problem, Remove, Sheet, Switch, useAct } from "./kit";
+import { Nothing, Page, Section } from "./page";
+
+type KnownProtocol = Protocol & { id: string; next: Local | null };
+type KnownConnection = Connection & { id: string };
+
+export interface ProtocolsPageProps {
+  now: Local;
+  /** Does the clock run, so that scheduled protocols really start? */
+  clock: boolean;
+  protocols: KnownProtocol[];
+  connections: KnownConnection[];
+}
+
+export function ProtocolsPage({ now, clock: ticking, protocols, connections }: ProtocolsPageProps) {
+  const [protocol, setProtocol] = useState<KnownProtocol | "new" | null>(null);
+  const [connection, setConnection] = useState<KnownConnection | "new" | null>(null);
+  const scheduled = protocols.some((p) => p.time && p.active);
+  return (
+    <Page
+      title="Protocoles"
+      note="Des suites d'actions que Delta exécute quand tu le demandes, ou à une heure fixe."
+      action={
+        <Button tone="plein" icon="plus" onClick={() => setProtocol("new")} className="max-sm:!px-3" aria-label="Nouveau protocole">
+          <span className="max-sm:hidden">Protocole</span>
+        </Button>
+      }
+    >
+      {scheduled && !ticking && (
+        <p className="mt-5 flex items-center gap-2 text-[0.9375rem] text-ambre">
+          <Icon name="cloche" className="size-[1.125rem]" />
+          <span>
+            L&apos;horloge de Delta n&apos;est pas activée : rien ne partira à l&apos;heure.{" "}
+            <Link href="/reglages#rappels" className="underline underline-offset-3">
+              L&apos;activer
+            </Link>
+          </span>
+        </p>
+      )}
+
+      <ul className="mt-6 divide-y divide-trait border-y border-trait">
+        {protocols.map((p) => (
+          <Row key={p.id} p={p} now={now} onEdit={() => setProtocol(p)} />
+        ))}
+      </ul>
+      {!protocols.length && <Nothing>Aucun protocole. Crée le premier, ou dis à Delta : « Crée un protocole Départ qui me dit la météo et ce que je ne dois pas oublier ».</Nothing>}
+
+      <Section
+        className="mt-14"
+        title="Connexions"
+        note="Ce que Delta peut déclencher chez toi ou en ligne : une lampe, un scénario de la maison, un script. Il suffit d'une adresse à appeler (webhook). Ensuite, dis « Allume le salon »."
+        action={
+          <Button icon="plus" onClick={() => setConnection("new")}>
+            Ajouter
+          </Button>
+        }
+      >
+        {connections.length > 0 && (
+          <ul className="divide-y divide-trait border-y border-trait">
+            {connections.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 py-3">
+                <Icon name="prise" className="size-5 text-brume" />
+                <span className="min-w-0 flex-1">
+                  {c.name}
+                  <span className="block truncate text-[0.8125rem] text-brume">{c.description || new URL(c.url).hostname}</span>
+                </span>
+                <TryConnection c={c} />
+                <IconButton icon="crayon" label={`Modifier ${c.name}`} onClick={() => setConnection(c)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {protocol && (
+        <Sheet title={protocol === "new" ? "Nouveau protocole" : `Protocole ${protocol.name}`} onClose={() => setProtocol(null)}>
+          <ProtocolForm p={protocol === "new" ? null : protocol} onDone={() => setProtocol(null)} />
+        </Sheet>
+      )}
+      {connection && (
+        <Sheet title={connection === "new" ? "Nouvelle connexion" : connection.name} onClose={() => setConnection(null)}>
+          <ConnectionForm c={connection === "new" ? null : connection} onDone={() => setConnection(null)} />
+        </Sheet>
+      )}
+    </Page>
+  );
+}
+
+function Row({ p, now, onEdit }: { p: KnownProtocol; now: Local; onEdit: () => void }) {
+  const router = useRouter();
+  const { run, error } = useAct();
+  const [active, setActive] = useOptimistic(p.active);
+  const next = p.next && active ? `. Prochain départ ${nearDay(dayOf(p.next), dayOf(now))}` : "";
+  return (
+    <li className="flex items-start gap-3 py-4">
+      <button
+        type="button"
+        aria-label={`Lancer le protocole ${p.name}`}
+        title="Lancer maintenant"
+        onPointerEnter={() => engine.prepare()}
+        onClick={() => {
+          void engine.wake({ say: `Lance le protocole « ${p.name} ».` });
+          router.push("/");
+        }}
+        className="grid size-12 shrink-0 place-items-center rounded-full border border-trait-fort text-glace transition-colors hover:border-glace hover:bg-glace/10"
+      >
+        <Icon name="lecture" />
+      </button>
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={onEdit} className="group block w-full text-left">
+          <span className="font-serif text-xl leading-tight group-hover:text-glace">{p.name}</span>
+          <span className="mt-0.5 line-clamp-2 text-sm text-brume">{p.instruction}</span>
+        </button>
+        <p className="mt-1.5 text-[0.8125rem] text-brume">
+          {p.time ? (
+            <span className={active ? "text-ambre" : "line-through"}>
+              À {clock(p.time)}, {daysWords(p.days)}
+              {next}
+            </span>
+          ) : (
+            "À la demande"
+          )}
+        </p>
+        {error && <p className="text-sm text-braise">{error}</p>}
+      </div>
+      {p.time && (
+        <Switch
+          name={`Départ automatique de ${p.name}`}
+          checked={active}
+          onChange={(on) =>
+            run(() => {
+              setActive(on);
+              return switchProtocol(p.id, on);
+            })
+          }
+        />
+      )}
+    </li>
+  );
+}
+
+const DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const FULL = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+function ProtocolForm({ p, onDone }: { p: KnownProtocol | null; onDone: () => void }) {
+  const [x, setX] = useState<Protocol>(() => (p ? { name: p.name, instruction: p.instruction, time: p.time, days: p.days, active: p.active } : { name: "", instruction: "", time: null, days: [1, 2, 3, 4, 5], active: true }));
+  const { run, busy, error } = useAct();
+  const toggle = (d: number) => setX({ ...x, days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d] });
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveProtocol(p?.id ?? null, x), onDone);
+      }}
+    >
+      <Field label="Nom" hint="Celui que tu diras : « Lance le protocole Départ ».">
+        <input value={x.name} onChange={(e) => setX({ ...x, name: e.target.value })} required maxLength={60} autoFocus={!p} className="champ" />
+      </Field>
+      <Field label="Ce que Delta doit faire" hint="Écris comme tu le dirais. Delta peut consulter ta journée, la météo, les nouvelles, tes listes, lancer un minuteur ou une connexion.">
+        <textarea value={x.instruction} onChange={(e) => setX({ ...x, instruction: e.target.value })} required rows={5} maxLength={2000} placeholder="Dis-moi la météo, ce que j'ai aujourd'hui, et ce que je ne dois pas oublier d'emporter." className="champ" />
+      </Field>
+      <Switch
+        label="Départ automatique"
+        hint="Delta prépare un message à l'heure choisie et t'envoie une notification."
+        checked={x.time !== null}
+        onChange={(on) => setX({ ...x, time: on ? "07:15" : null, active: true })}
+      />
+      {x.time !== null && (
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="Heure">
+            <input type="time" value={x.time} required onChange={(e) => setX({ ...x, time: e.target.value })} className="champ !w-32" />
+          </Field>
+          <fieldset>
+            <legend className="mb-1.5 text-sm text-brume">Jours</legend>
+            <div className="flex flex-wrap gap-1">
+              {DAYS.map((d, i) => (
+                <label key={d} className="grid h-[2.875rem] w-11 place-items-center rounded-[10px] border border-trait text-sm text-brume has-checked:border-glace has-checked:text-glace has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-glace">
+                  <input type="checkbox" className="sr-only" checked={x.days.includes(i + 1)} onChange={() => toggle(i + 1)} aria-label={FULL[i]} />
+                  <span aria-hidden>{d}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      )}
+      <Problem>{error}</Problem>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button type="submit" tone="plein" busy={busy}>
+          Enregistrer
+        </Button>
+        {p && <Remove label="Supprimer" busy={busy} onConfirm={() => run(() => deleteProtocol(p.id), onDone)} />}
+      </div>
+    </form>
+  );
+}
+
+function TryConnection({ c }: { c: KnownConnection }) {
+  const { run, busy, error, said } = useAct();
+  const [value, setValue] = useState<string | null>(null);
+  const asks = `${c.url}${c.body}`.includes("{valeur}");
+  const go = (v: string) => run(() => tryConnection(c.id, v), () => setValue(null));
+  if (value !== null) {
+    return (
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          go(value);
+        }}
+      >
+        <input value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Valeur à transmettre" placeholder="Valeur" className="champ !w-28" />
+        <IconButton type="submit" icon="lecture" label="Envoyer" disabled={busy} />
+      </form>
+    );
+  }
+  return (
+    <>
+      <span role="status" className={`max-w-40 truncate text-[0.8125rem] ${error ? "text-braise" : "text-sauge"}`} title={error ?? said ?? undefined}>
+        {error ?? (said ? "Ça marche" : "")}
+      </span>
+      <Button busy={busy} onClick={() => (asks ? setValue("") : go(""))}>
+        Essayer
+      </Button>
+    </>
+  );
+}
+
+const MODELS: { label: string; fill: Partial<Connection> }[] = [
+  { label: "Home Assistant", fill: { url: "https://ta-maison.exemple/api/webhook/identifiant", method: "POST", body: '{"valeur": "{valeur}"}' } },
+  { label: "IFTTT", fill: { url: "https://maker.ifttt.com/trigger/evenement/with/key/ta-cle", method: "POST", body: '{"value1": "{valeur}"}' } },
+  { label: "Make, Zapier, n8n", fill: { url: "https://", method: "POST", body: '{"valeur": "{valeur}"}' } },
+  { label: "Notification ntfy", fill: { url: "https://ntfy.sh/ton-sujet-secret", method: "POST", body: "{valeur}" } },
+];
+
+const EMPTY: Connection = { name: "", description: "", url: "", method: "POST", body: "", header: "" };
+
+function ConnectionForm({ c, onDone }: { c: KnownConnection | null; onDone: () => void }) {
+  const [x, setX] = useState<Connection>(() => (c ? { name: c.name, description: c.description, url: c.url, method: c.method, body: c.body, header: c.header } : EMPTY));
+  const { run, busy, error } = useAct();
+  const change = (y: Partial<Connection>) => setX({ ...x, ...y });
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveConnection(c?.id ?? null, x), onDone);
+      }}
+    >
+      {!c && (
+        <div>
+          <p className="mb-1.5 text-sm text-brume">Partir d&apos;un modèle</p>
+          <div className="flex flex-wrap gap-1.5">
+            {MODELS.map((m) => (
+              <Button key={m.label} onClick={() => change(m.fill)}>
+                {m.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Field label="Nom" hint="Celui que tu diras : « Lumière du salon ».">
+        <input value={x.name} onChange={(e) => change({ name: e.target.value })} required maxLength={60} className="champ" />
+      </Field>
+      <Field label="À quoi elle sert" hint="Delta le lit pour savoir quand l'utiliser et quelle valeur envoyer.">
+        <input value={x.description} onChange={(e) => change({ description: e.target.value })} maxLength={200} placeholder="Règle la lampe du salon ; valeur : on, off ou une couleur" className="champ" />
+      </Field>
+      <Field label="Adresse à appeler">
+        <input value={x.url} onChange={(e) => change({ url: e.target.value })} required inputMode="url" autoComplete="off" spellCheck={false} maxLength={1000} placeholder="https://" className="champ" />
+      </Field>
+      <Choice
+        label="Méthode"
+        value={x.method}
+        options={[
+          { value: "POST", label: "POST" },
+          { value: "GET", label: "GET" },
+          { value: "PUT", label: "PUT" },
+        ]}
+        onChange={(method) => change({ method })}
+      />
+      {x.method !== "GET" && (
+        <Field label="Contenu envoyé" hint="{valeur} est remplacé par ce que tu demandes. Il marche aussi dans l'adresse.">
+          <textarea value={x.body} onChange={(e) => change({ body: e.target.value })} rows={2} spellCheck={false} maxLength={4000} className="champ font-mono !text-[0.8125rem]" />
+        </Field>
+      )}
+      <Field label="En-tête (facultatif)" hint="Souvent une clé d'accès : « Authorization: Bearer … ». Elle reste dans ta base et n'est jamais montrée à l'intelligence artificielle.">
+        <input value={x.header} onChange={(e) => change({ header: e.target.value })} autoComplete="off" spellCheck={false} maxLength={2000} className="champ" />
+      </Field>
+      <Problem>{error}</Problem>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button type="submit" tone="plein" busy={busy}>
+          Enregistrer
+        </Button>
+        {c && <Remove label="Supprimer" busy={busy} onConfirm={() => run(() => deleteConnection(c.id), onDone)} />}
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,130 @@
+import "server-only";
+import { addDays, addMinutes, clock, dayOf, duration, hourOf, minutesBetween, now, weekday } from "@/core/time";
+import { sunTimes } from "@/core/sun";
+import { plural } from "@/core/text";
+import type { Local, Occurrence, Profile } from "@/core/types";
+import type { DialData } from "@/ui/dial";
+import { databaseVariable, db } from "./db";
+import { geminiKey } from "./gemini";
+import { clockRunning } from "./readiness";
+import { agendaBetween, remindersBetween } from "./tools/agenda";
+import { urgentItems } from "./tools/lists";
+
+// What the console shows before a word is said.
+
+export interface Suggestion {
+  label: string;
+  say: string;
+}
+
+export interface Today {
+  now: Local;
+  greeting: string;
+  /** One sentence on what comes next. */
+  ahead: string;
+  dial: DialData;
+  events: Occurrence[];
+  reminders: { id: string; text: string; at: Local }[];
+  todo: { id: string; text: string; due: string | null }[];
+  /** A message left by a protocol, not heard yet. */
+  message: { id: string; title: string; text: string; at: string } | null;
+  suggestions: Suggestion[];
+  ready: { key: boolean; ringing: boolean };
+  silent: string[];
+}
+
+const IDEAS: Suggestion[] = [
+  { label: "Quelles sont les nouvelles ?", say: "Quelles sont les grandes nouvelles du jour ?" },
+  { label: "Explique-moi les trous noirs", say: "Explique-moi simplement ce qu'est un trou noir." },
+  { label: "Un minuteur de dix minutes", say: "Lance un minuteur de dix minutes." },
+  { label: "Trace une parabole", say: "Trace la courbe de x² moins 3x plus 1, et commente-la." },
+  { label: "Raconte-moi une histoire vraie", say: "Raconte-moi une histoire vraie et étonnante, en une minute." },
+  { label: "Quel temps demain ?", say: "Quel temps fera-t-il demain ?" },
+  { label: "Regarde ce que je te montre", say: "Ouvre la caméra et dis-moi ce que tu vois." },
+  { label: "Retiens quelque chose sur moi", say: "Pose-moi trois questions pour mieux me connaître, une par une, et retiens mes réponses." },
+  { label: "Que sais-tu faire ?", say: "Présente-moi ce que tu sais faire, en quelques phrases, avec deux exemples que je peux essayer maintenant." },
+];
+
+export async function today(profile: Profile): Promise<Today> {
+  const tz = profile.city.tz;
+  const current = now(tz);
+  const day = dayOf(current);
+  const tomorrow = addDays(day, 1);
+  const horizon = `${tomorrow}T${hourOf(current)}`;
+  const [{ items, silent }, reminders, todo, { protocol, brief, device }, running] = await Promise.all([
+    agendaBetween(day, tomorrow, profile),
+    remindersBetween(current, horizon),
+    urgentItems(tz),
+    db.several("protocol", "brief", "device"),
+    clockRunning(),
+  ]);
+
+  const endOf = (o: Occurrence) => o.end ?? addMinutes(o.start, 30);
+  const coming = items.filter((o) => !o.allDay && endOf(o) > current && o.start < horizon);
+  const planned = protocol.flatMap((p) => {
+    if (!p.active || !p.time) return [];
+    const at = [`${day}T${p.time}`, `${tomorrow}T${p.time}`].find((t) => t > current && p.days.includes(weekday(dayOf(t))));
+    return at && at < horizon ? [{ name: p.name, at }] : [];
+  });
+  const sun = sunTimes(day, profile.city.lat, profile.city.lon, tz);
+  const last = [...brief].reverse().find((b) => !b.heard && Date.now() - Date.parse(b.at) < 18 * 3600 * 1000);
+  const hour = Number(hourOf(current).slice(0, 2));
+
+  return {
+    now: current,
+    greeting: `${hour >= 5 && hour < 18 ? "Bonjour" : "Bonsoir"}, ${profile.callMe || profile.name}.`,
+    ahead: ahead(coming, items, reminders, todo, current),
+    dial: {
+      events: coming.map((o) => ({ title: o.title, start: o.start, end: endOf(o), linked: Boolean(o.calendar) })),
+      reminders: reminders.map((r) => ({ text: r.text, at: r.at })),
+      protocols: planned,
+      sun,
+    },
+    events: items.filter((o) => dayOf(o.start) <= day && dayOf(o.end ?? o.start) >= day),
+    reminders: reminders.filter((r) => dayOf(r.at) === day).map(({ id, text, at }) => ({ id, text, at })),
+    todo,
+    message: last ? { id: last.id, title: last.title, text: last.text, at: last.at } : null,
+    suggestions: suggest(hour, day, protocol.map((p) => p.name)),
+    // On a computer without Supabase, nothing can knock: do not nag about it.
+    ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && device.length > 0) },
+    silent,
+  };
+}
+
+function ahead(coming: Occurrence[], items: Occurrence[], reminders: { text: string; at: Local }[], todo: { due: string | null }[], current: Local): string {
+  const day = dayOf(current);
+  const [first] = coming;
+  if (first && first.start <= current) return `En ce moment : ${first.title}, jusqu'à ${clock(hourOf(first.end ?? addMinutes(first.start, 30)))}.`;
+  if (first) {
+    const wait = minutesBetween(current, first.start);
+    const when = dayOf(first.start) === day ? (wait < 180 ? `dans ${duration(wait)}` : `à ${clock(hourOf(first.start))}`) : `demain à ${clock(hourOf(first.start))}`;
+    return `${first.title} ${when}${first.place ? `, ${first.place}` : ""}.`;
+  }
+  if (reminders[0]) return `Rappel à ${clock(hourOf(reminders[0].at))} : ${reminders[0].text}`;
+  const whole = items.find((o) => o.allDay && dayOf(o.start) <= day && dayOf(o.end ?? o.start) >= day);
+  const pressing = todo.filter((i) => i.due && i.due <= addDays(day, 1)).length;
+  const calm = whole ? `Aujourd'hui : ${whole.title}.` : "Rien à l'agenda d'ici demain.";
+  return pressing ? `${calm} ${plural(pressing, "chose presse", "choses pressent")}.` : calm;
+}
+
+function suggest(hour: number, day: string, protocols: string[]): Suggestion[] {
+  const out: Suggestion[] = [];
+  const run = (name: string, label: string) => protocols.includes(name) && out.push({ label, say: `Lance le protocole « ${name} ».` });
+  if (hour >= 5 && hour < 11) run("Matin", "Fais-moi le point du matin");
+  else if (hour >= 18 || hour < 2) run("Soir", "Faisons le point sur la journée");
+  else run("Concentration", "Aide-moi à me concentrer");
+  // The others change with the hours, so that Delta's abilities are discovered one by one.
+  const turn = Math.floor(Date.parse(`${day}T00:00Z`) / 86400000) * 4 + Math.floor(hour / 6);
+  for (let i = 0; out.length < 3; i++) out.push(IDEAS[(turn * 2 + i) % IDEAS.length]);
+  return out;
+}
+
+/** The next time a protocol will run by itself. */
+export function nextRun(p: { time: string | null; days: number[]; active: boolean }, current: Local): Local | null {
+  if (!p.time || !p.active) return null;
+  for (let i = 0; i < 8; i++) {
+    const at = `${addDays(dayOf(current), i)}T${p.time}`;
+    if (at > current && p.days.includes(weekday(dayOf(at)))) return at;
+  }
+  return null;
+}

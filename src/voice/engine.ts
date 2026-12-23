@@ -1,0 +1,847 @@
+import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
+import { AudioDesk, readWav, type Slice } from "./audio";
+import { DirectLine } from "./direct";
+import { NameWatch, canListenForName } from "./eveil";
+import { Eyes, readPhoto, type Facing, type Sight } from "./eyes";
+import { DOING } from "./labels";
+import { post, type LineEvents, type TalkLine, type ToolAnswer, type ToolCall } from "./line";
+import { RelayLine, type RelayEvents } from "./relais";
+import { createStore } from "./store";
+
+// The heart of Delta on the device. It lives outside the pages, so a conversation
+// goes on while you move around the application.
+
+export type Phase = "veille" | "reveil" | "ecoute" | "reflexion" | "parole";
+
+export interface Said extends Line {
+  id: number;
+  start: number;
+  /** Cut off in mid-sentence. */
+  cut?: boolean;
+}
+
+export interface Timer {
+  id: string;
+  name: string;
+  end: number;
+  total: number;
+  over: boolean;
+}
+
+export interface EngineState {
+  phase: Phase;
+  mode: "direct" | "relais" | null;
+  repairing: boolean;
+  lines: Said[];
+  interim: string;
+  panels: Panel[];
+  muted: boolean;
+  sight: Sight | null;
+  facing: Facing;
+  doing: string | null;
+  notice: { text: string; tone: "info" | "souci" } | null;
+  timers: Timer[];
+  since: number | null;
+  latency: number | null;
+  model: string | null;
+  handsFree: boolean;
+}
+
+export interface WakeOptions {
+  /** First words, said in the owner's place. */
+  say?: string;
+  /** Do not show those words. */
+  hidden?: boolean;
+  /** Written conversation: the microphone stays off. */
+  quiet?: boolean;
+  photo?: string;
+}
+
+interface Setup {
+  profile: Profile;
+  /** Reload the data on screen. */
+  refresh(): void;
+  navigate(path: string): void;
+}
+
+const HELLO = "Delta ?";
+const EARLY = 120; // slices kept while the line opens
+const LOUD = 0.14;
+const TICKET_LIFE = 90000;
+const TIMERS_KEY = "delta-minuteurs";
+const HANDS_FREE_KEY = "delta-mains-libres";
+const QUIET_SLICE = new Int16Array(640);
+
+let counter = 0;
+
+export class Engine {
+  readonly store = createStore<EngineState>({
+    phase: "veille",
+    mode: null,
+    repairing: false,
+    lines: [],
+    interim: "",
+    panels: [],
+    muted: false,
+    sight: null,
+    facing: "environment",
+    doing: null,
+    notice: null,
+    timers: [],
+    since: null,
+    latency: null,
+    model: null,
+    handsFree: false,
+  });
+  readonly audio = new AudioDesk();
+  readonly eyes = new Eyes();
+
+  private setup: Setup | null = null;
+  private line: TalkLine | null = null;
+  private run = 0;
+  private open = false;
+  private talk = { id: "", start: "" };
+  private options: WakeOptions = {};
+  private aside = new Set<string>();
+  private spare: { at: number; ticket: Promise<LiveTicket> } | null = null;
+
+  private early: Slice[] = [];
+  private loud = 0;
+  private lastVoice = 0;
+  private lastWords = 0;
+  private expecting = 0;
+  private relayBusy = false;
+  /** Cut short by a tap: the rest of this answer still arrives, and must not be heard. */
+  private skipping = false;
+  private turnOver = true;
+  private ending: { at: number; restart: boolean } | null = null;
+
+  private reveals = new Set<ReturnType<typeof setTimeout>>();
+  private newLine = true;
+  private running = new Map<string, { stop: AbortController; name: string }>();
+  private photo: { jpeg: string; at: number } | null = null;
+  private lastFrame = 0;
+  private beat: ReturnType<typeof setInterval> | null = null;
+  private saver: ReturnType<typeof setTimeout> | null = null;
+  private lock: { release(): Promise<void> } | null = null;
+  private samples = new Map<string, ArrayBuffer>();
+  private hiddenAt = 0;
+  private started = false;
+  private watch = new NameWatch(
+    (rest) => void this.wake(rest ? { say: rest } : {}),
+    () => this.handsFree(false, "Le navigateur refuse l'écoute du nom. Autorise le micro pour ce site.")
+  );
+
+  constructor() {
+    this.audio.onSpeaking = () => this.mood();
+    this.eyes.onEnded = () => this.store.set({ sight: null });
+  }
+
+  /** Called once the page is alive, and again whenever the profile changes. */
+  configure(setup: Setup) {
+    this.setup = setup;
+    if (this.started) return;
+    this.started = true;
+    document.addEventListener("visibilitychange", () => this.visibility());
+    window.addEventListener("pagehide", () => this.farewell());
+    this.restoreTimers();
+    if (canListenForName() && localStorage.getItem(HANDS_FREE_KEY) === "1") {
+      this.store.set({ handsFree: true });
+      this.watch.start();
+    }
+  }
+
+  private get profile(): Profile {
+    return this.setup!.profile;
+  }
+  private get state() {
+    return this.store.get();
+  }
+  get awake() {
+    return this.state.phase !== "veille";
+  }
+
+  // ---------- Waking up, falling asleep ----------
+
+  /** Asks for the way in ahead of time, so that Delta answers faster when called. */
+  prepare() {
+    if (this.awake || (this.spare && Date.now() - this.spare.at < TICKET_LIFE)) return;
+    const ticket = post<LiveTicket>("/api/voix/session", {});
+    ticket.catch(() => {
+      if (this.spare?.ticket === ticket) this.spare = null;
+    });
+    this.spare = { at: Date.now(), ticket };
+  }
+
+  private takeTicket(): Promise<LiveTicket> {
+    this.prepareIfStale();
+    const { ticket } = this.spare!;
+    this.spare = null;
+    return ticket;
+  }
+  private prepareIfStale() {
+    if (this.spare && Date.now() - this.spare.at < TICKET_LIFE) return;
+    this.spare = { at: Date.now(), ticket: post<LiveTicket>("/api/voix/session", {}) };
+  }
+
+  async wake(options: WakeOptions = {}): Promise<void> {
+    if (this.awake) {
+      if (options.photo) this.look(options.photo);
+      if (options.say) this.say(options.say, options.hidden);
+      return;
+    }
+    // Before anything else: this must happen during the tap itself.
+    this.audio.unlock();
+    this.audio.use(options.quiet ? "playback" : "play-and-record");
+    this.watch.stop();
+    if (this.profile.sounds) this.audio.chime("reveil");
+
+    const run = ++this.run;
+    this.options = options;
+    this.open = false;
+    this.early = [];
+    this.lastVoice = this.lastWords = this.expecting = 0;
+    this.skipping = this.relayBusy = false;
+    this.turnOver = true;
+    this.ending = null;
+    this.newLine = true;
+    this.talk = { id: randomId(), start: new Date().toISOString() };
+    this.store.set({
+      phase: "reveil", mode: null, repairing: false, lines: [], interim: "", muted: Boolean(options.quiet),
+      doing: null, notice: null, since: null, latency: null, model: null,
+    });
+    if (options.photo) this.photo = { jpeg: options.photo, at: Date.now() };
+    void this.keepScreenOn();
+    this.beat = setInterval(() => this.pulse(), 250);
+
+    const ticket = this.takeTicket();
+    ticket.catch(() => {});
+    if (!options.quiet) await this.openMic(run);
+    if (run !== this.run) return;
+    await this.connect(run, ticket);
+  }
+
+  private async openMic(run: number) {
+    try {
+      await this.audio.openMic((s) => this.hear(s));
+      if (run !== this.run) this.audio.closeMic();
+    } catch (e) {
+      if (run !== this.run) return;
+      const refused = (e as Error).name === "NotAllowedError";
+      this.store.set({
+        muted: true,
+        notice: {
+          tone: "souci",
+          text: refused
+            ? "Le micro est bloqué. Autorise-le dans les réglages du navigateur pour ce site, ou écris à Delta."
+            : "Aucun micro trouvé. Tu peux écrire à Delta.",
+        },
+      });
+    }
+  }
+
+  private async connect(run: number, ticket: Promise<LiveTicket>) {
+    const context = { lines: () => this.plainLines(), image: () => this.image() };
+    try {
+      const t = await ticket;
+      if (run !== this.run) return;
+      this.aside = new Set(t.aside);
+      this.line = new DirectLine(this.events(run), context, t);
+      this.store.set({ mode: "direct" });
+      await this.line.open();
+    } catch (e) {
+      if (run !== this.run) return;
+      const { status, trouble, message } = e as Error & { status?: number; trouble?: string };
+      if (status === 401) {
+        this.sleep();
+        this.setup?.navigate("/entrer");
+        return;
+      }
+      if (trouble === "cle" || /clé Gemini/.test(message)) return this.sleep({ tone: "souci", text: message });
+      this.toRelay(run, message);
+    }
+  }
+
+  /** The direct line is out: carry on through the spare one, without losing the thread. */
+  private toRelay(run: number, reason: string) {
+    if (run !== this.run) return;
+    this.line?.close();
+    const events: RelayEvents = {
+      ...this.events(run),
+      results: (r) => {
+        if (run !== this.run) return;
+        r.panels.forEach((p) => this.show(p));
+        r.effects.forEach((e) => this.effect(e));
+        if (r.changed) this.setup?.refresh();
+      },
+      thinking: (on) => {
+        this.relayBusy = on;
+        this.mood();
+      },
+      speaking: () => this.audio.speaking,
+    };
+    this.line = new RelayLine(events, { lines: () => this.plainLines(), image: () => this.image() });
+    this.store.set({
+      mode: "relais",
+      repairing: false,
+      notice: { tone: "info", text: `Voix directe indisponible (${reason}). Je passe par le relais : je réponds après chaque phrase.` },
+    });
+    void this.line.open();
+  }
+
+  sleep(notice: EngineState["notice"] = null) {
+    if (!this.awake) return;
+    this.run++;
+    this.open = false;
+    this.line?.close();
+    this.line = null;
+    this.audio.hush();
+    this.audio.closeMic();
+    this.eyes.close();
+    this.clearReveals(false);
+    for (const r of this.running.values()) r.stop.abort();
+    this.running.clear();
+    if (this.beat) clearInterval(this.beat);
+    this.beat = null;
+    this.save(true);
+    void this.lock?.release().catch(() => {});
+    this.lock = null;
+    if (this.profile.sounds) this.audio.chime("veille");
+    this.audio.use("auto");
+    this.store.set({ phase: "veille", mode: null, repairing: false, interim: "", doing: null, sight: null, muted: false, since: null, notice });
+    if (this.state.handsFree) this.watch.start();
+  }
+
+  toggle() {
+    if (this.awake) this.sleep();
+    else void this.wake();
+  }
+
+  // ---------- What comes from the line ----------
+
+  private events(run: number): LineEvents {
+    const mine = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => {
+      if (run === this.run) f(...a);
+    };
+    return {
+      ready: mine(({ model, again }) => {
+        this.store.set({ model: model === "relais" ? null : model, repairing: false });
+        if (again || this.open) return;
+        this.open = true;
+        this.lastWords = Date.now();
+        this.store.set({ since: Date.now() });
+        this.begin();
+        this.mood();
+      }),
+      repairing: mine(() => this.store.set({ repairing: true })),
+      heard: mine((text, interim) => this.heard(text, interim)),
+      said: mine((text) => this.said(text)),
+      audio: mine((pcm, rate) => {
+        this.turnOver = false;
+        if (this.skipping) return;
+        if (this.expecting && this.lastVoice > this.expecting - 8000) {
+          this.store.set({ latency: Math.max(0, Date.now() - this.lastVoice) });
+        }
+        this.expecting = 0;
+        this.lastWords = Date.now();
+        this.audio.play(pcm, rate);
+      }),
+      interrupted: mine(() => {
+        this.audio.hush();
+        this.clearReveals(true);
+        this.skipping = false;
+        this.turnOver = true;
+      }),
+      turn: mine(() => {
+        this.skipping = false;
+        this.turnOver = true;
+        this.expecting = 0;
+        this.after(() => {
+          this.newLine = true;
+          this.save(false);
+        });
+        this.mood();
+      }),
+      tools: mine((calls) => void this.use(calls, run)),
+      cancelled: mine((ids) => ids.forEach((id) => this.running.get(id)?.stop.abort())),
+      sources: mine((links) =>
+        this.show({
+          kind: "actualites",
+          title: "Sources",
+          items: links.slice(0, 5).map((l) => ({ title: l.title, url: l.url, source: hostname(l.url), at: "" })),
+        })
+      ),
+      lost: mine((reason, trouble) => {
+        if (this.line?.kind === "direct") return this.toRelay(run, reason);
+        if (trouble === "cle" || trouble === "quota") return this.sleep({ tone: "souci", text: reason });
+        this.store.set({ notice: { tone: "souci", text: reason } });
+      }),
+    };
+  }
+
+  /** The line is open: say hello, or pass on what was said in the meantime. */
+  private begin() {
+    const { say, hidden, photo } = this.options;
+    if (photo) this.line!.see(photo);
+    if (say) this.say(say, hidden);
+    else if (this.lastVoice) for (const s of this.early) this.line!.hear(s.pcm, s.level);
+    else if (this.line!.kind === "direct") {
+      this.expecting = Date.now();
+      this.line!.say(HELLO);
+    }
+    this.early = [];
+  }
+
+  private hear(s: Slice) {
+    this.loud = s.level > LOUD ? this.loud + 1 : 0;
+    if (this.loud >= 3 && !(this.audio.speaking && !this.profile.bargeIn)) this.lastVoice = Date.now();
+    if (this.state.muted) return;
+    if (!this.open || !this.line) {
+      this.early.push(s);
+      if (this.early.length > EARLY) this.early.shift();
+      return;
+    }
+    // On a loud speaker with no echo cancelling, Delta would interrupt itself.
+    const deaf = this.audio.speaking && !this.profile.bargeIn;
+    this.line.hear(deaf ? QUIET_SLICE : s.pcm, deaf ? 0 : s.level);
+  }
+
+  // ---------- Words ----------
+
+  private heard(raw: string, interim: boolean) {
+    const text = raw.replace(/<[^>]*>/g, "");
+    if (interim) return this.store.set({ interim: text.trim() });
+    if (!text.trim()) return;
+    this.lastWords = this.expecting = Date.now();
+    this.store.set((s) => {
+      const lines = [...s.lines];
+      const last = lines[lines.length - 1];
+      const before = lines[lines.length - 2];
+      if (last?.who === "moi") lines[lines.length - 1] = { ...last, text: last.text + text };
+      else {
+        const line: Said = { id: ++counter, who: "moi", text: text.trimStart(), start: Date.now() };
+        // The transcript sometimes arrives after Delta has begun to answer: put it back in its place.
+        const late = last && !last.cut && Date.now() - last.start < 2500 && before?.who !== "moi" && s.phase === "parole";
+        if (late) lines.splice(-1, 0, line);
+        else lines.push(line);
+      }
+      return { lines, interim: "" };
+    });
+    this.newLine = this.state.lines[this.state.lines.length - 1]?.who === "moi";
+    this.mood();
+  }
+
+  /** Delta's words appear when they are heard, not when they arrive. */
+  private said(text: string) {
+    if (this.skipping) return;
+    this.after(() => {
+      this.lastWords = Date.now();
+      this.store.set((s) => {
+        const last = s.lines[s.lines.length - 1];
+        if (last?.who === "delta" && !this.newLine && !last.cut) return { lines: [...s.lines.slice(0, -1), { ...last, text: last.text + text }] };
+        if (!text.trim()) return {};
+        return { lines: [...s.lines, { id: ++counter, who: "delta", text: text.trimStart(), start: Date.now() }] };
+      });
+      this.newLine = false;
+    });
+  }
+
+  private after(work: () => void) {
+    const job = setTimeout(() => {
+      this.reveals.delete(job);
+      work();
+    }, Math.max(0, this.audio.pending - 100));
+    this.reveals.add(job);
+  }
+
+  private clearReveals(cut: boolean) {
+    const unsaid = this.reveals.size > 0;
+    this.reveals.forEach(clearTimeout);
+    this.reveals.clear();
+    if (!cut) return;
+    this.newLine = true;
+    this.store.set((s) => {
+      const last = s.lines[s.lines.length - 1];
+      return last?.who === "delta" && unsaid ? { lines: [...s.lines.slice(0, -1), { ...last, cut: true }] } : {};
+    });
+  }
+
+  private plainLines = (): Line[] => this.state.lines.map(({ who, text, cut }) => ({ who, text: cut ? `${text.trim()}…` : text.trim() }));
+
+  /** Written words, from the keyboard or a button. */
+  say(text: string, hidden = false) {
+    const words = text.trim();
+    if (!words) return;
+    if (!this.awake) return void this.wake({ say: words, quiet: true, hidden });
+    if (!this.open || !this.line) {
+      this.options = { ...this.options, say: words, hidden };
+      return;
+    }
+    if (this.audio.speaking) this.hush();
+    this.skipping = false;
+    this.lastWords = this.expecting = Date.now();
+    if (!hidden) {
+      this.store.set((s) => ({ lines: [...s.lines, { id: ++counter, who: "moi", text: words, start: Date.now() }] }));
+      this.newLine = true;
+    }
+    this.line.say(words);
+    this.mood();
+  }
+
+  /** A tap on the hologram: Delta stops talking, and listens. */
+  hush() {
+    if (!this.audio.speaking) return;
+    this.audio.hush();
+    this.clearReveals(true);
+    this.skipping = this.line?.kind === "direct" && !this.turnOver;
+    this.line?.hush?.();
+    this.mood();
+  }
+
+  mute(muted = !this.state.muted) {
+    if (!this.awake) return;
+    this.store.set({ muted, notice: null });
+    if (!muted && !this.audio.hearing) {
+      this.audio.use("play-and-record");
+      void this.openMic(this.run);
+    } else this.audio.muteMic(muted);
+    if (muted) this.line?.pause();
+  }
+
+  // ---------- The pulse: mood, sight, sleep ----------
+
+  private mood() {
+    if (!this.awake) return;
+    const now = Date.now();
+    const slow = [...this.running.values()].some((r) => !this.aside.has(r.name));
+    const phase: Phase = !this.open
+      ? "reveil"
+      : this.audio.speaking
+        ? "parole"
+        : slow || this.relayBusy || (this.expecting && now - this.expecting < 7000 && now - this.lastVoice > 400)
+          ? "reflexion"
+          : "ecoute";
+    this.store.set({ phase });
+  }
+
+  private pulse() {
+    this.mood();
+    const now = Date.now();
+    if (this.ending && !this.audio.speaking && !this.reveals.size && now > this.ending.at) {
+      const { restart } = this.ending;
+      this.ending = null;
+      if (restart) this.restart();
+      else this.sleep();
+      return;
+    }
+    if (!this.open) return;
+    if (this.eyes.sight) this.sendView(now);
+    const patience = this.eyes.sight || this.state.timers.some((t) => !t.over) ? 15 : 4;
+    if (!this.running.size && now - Math.max(this.lastVoice, this.lastWords) > patience * 60000) {
+      this.sleep({ tone: "info", text: `Je me suis ${this.profile.voice.gender === "f" ? "mise" : "mis"} en veille. Appelle-moi quand tu veux.` });
+    }
+  }
+
+  /** Same conversation, new line: used when the voice changes. */
+  private restart() {
+    const run = ++this.run;
+    this.line?.close();
+    this.line = null;
+    this.open = false;
+    this.spare = null;
+    this.options = { say: "(Ta voix vient de changer. Dis une courte phrase pour que je l'entende.)", hidden: true };
+    this.store.set({ phase: "reveil" });
+    void this.connect(run, this.takeTicket());
+    // The microphone keeps running: only its listener changes hands.
+  }
+
+  // ---------- Tools ----------
+
+  private async use(calls: ToolCall[], run: number) {
+    this.expecting = 0;
+    const work = calls.map((c) => this.useOne(c, run));
+    this.store.set({ doing: DOING[calls[calls.length - 1].name] ?? null });
+    this.mood();
+    const answer = (list: (ToolAnswer | null)[]) => {
+      const ready = list.filter((a): a is ToolAnswer => a !== null);
+      if (run !== this.run || !ready.length) return;
+      this.expecting = Date.now();
+      this.line?.answer(ready);
+    };
+    // Slow tools answer when they can; the others together, as they were asked.
+    calls.forEach((c, i) => this.aside.has(c.name) && void work[i].then((a) => answer([a])));
+    const together = work.filter((_, i) => !this.aside.has(calls[i].name));
+    if (together.length) answer(await Promise.all(together));
+    this.mood();
+  }
+
+  private async useOne(call: ToolCall, run: number): Promise<ToolAnswer | null> {
+    const key = call.id || `${call.name}-${++counter}`;
+    const stop = new AbortController();
+    this.running.set(key, { stop, name: call.name });
+    try {
+      const r = await post<ToolResult & { timing?: ToolAnswer["timing"] }>(
+        "/api/outil",
+        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null },
+        { signal: stop.signal }
+      );
+      if (run !== this.run) return null;
+      if (r.panel) this.show(r.panel);
+      if (r.effect) this.effect(r.effect);
+      if (r.changed) this.setup?.refresh();
+      return { id: call.id, name: call.name, ok: r.ok, message: r.message, timing: r.timing };
+    } catch (e) {
+      if (stop.signal.aborted) return null;
+      return { id: call.id, name: call.name, ok: false, message: `L'outil n'a pas répondu : ${(e as Error).message}` };
+    } finally {
+      this.running.delete(key);
+      const left = [...this.running.values()].pop();
+      this.store.set({ doing: left ? (DOING[left.name] ?? null) : null });
+    }
+  }
+
+  private effect(e: Effect) {
+    switch (e.do) {
+      case "minuteur":
+        this.store.set((s) => ({ timers: [...s.timers, { id: e.id, name: e.name, end: e.end, total: e.total, over: false }] }));
+        this.keepTimers();
+        break;
+      case "arreter-minuteur": {
+        const running = this.state.timers.filter((t) => !t.over);
+        const named = running.filter((t) => t.name.toLowerCase().includes(e.name.toLowerCase()));
+        (e.name && named.length ? named : running).forEach((t) => this.stopTimer(t.id));
+        break;
+      }
+      case "camera":
+        if (e.on) void this.see("camera", e.facing);
+        else this.closeEyes();
+        break;
+      case "effacer":
+        this.store.set({ panels: [] });
+        break;
+      case "page":
+        this.setup?.navigate(e.path);
+        break;
+      case "relancer":
+      case "terminer":
+        this.ending = { at: Date.now() + (e.do === "terminer" ? 2600 : 3200), restart: e.do === "relancer" };
+        break;
+    }
+  }
+
+  // ---------- Screen ----------
+
+  show(panel: NewPanel) {
+    const p = { ...panel, id: randomId() } as Panel;
+    // A refreshed list or agenda replaces the old one instead of piling up.
+    this.store.set((s) => ({ panels: [p, ...s.panels.filter((x) => !(x.kind === p.kind && x.title === p.title))].slice(0, 6) }));
+    if (this.awake && this.profile.sounds && !this.audio.speaking) this.audio.chime("panneau");
+  }
+  dismiss(id: string) {
+    this.store.set((s) => ({ panels: s.panels.filter((p) => p.id !== id) }));
+  }
+  tell(text: string | null, tone: "info" | "souci" = "info") {
+    this.store.set({ notice: text ? { text, tone } : null });
+  }
+
+  // ---------- Sight ----------
+
+  async see(sight: Sight, facing: Facing = this.eyes.facing): Promise<void> {
+    try {
+      await this.eyes.open(sight, facing);
+      this.lastFrame = 0;
+      this.photo = null;
+      this.store.set({ sight, facing, notice: null });
+    } catch (e) {
+      const refused = (e as Error).name === "NotAllowedError";
+      if (refused && sight === "ecran") return; // changed their mind
+      this.store.set({
+        sight: null,
+        notice: { tone: "souci", text: refused ? "La caméra est bloquée. Autorise-la dans les réglages du navigateur pour ce site." : "Je n'arrive pas à ouvrir la caméra." },
+      });
+    }
+  }
+  closeEyes() {
+    this.eyes.close();
+    this.store.set({ sight: null });
+  }
+  flip() {
+    void this.see("camera", this.state.facing === "user" ? "environment" : "user");
+  }
+
+  private sendView(now: number) {
+    if (this.line?.kind !== "direct") return;
+    const lively = now - this.lastVoice < 3000 || !this.lastFrame;
+    if (now - this.lastFrame < (lively ? 1000 : 5000)) return;
+    if (!lively && !this.eyes.changed()) return;
+    const jpeg = this.eyes.shot(this.eyes.sight === "ecran" ? 1280 : 900, 0.66);
+    if (!jpeg) return;
+    this.lastFrame = now;
+    this.line.see(jpeg);
+  }
+
+  private image(): string | null {
+    if (this.eyes.sight) return this.eyes.shot(1600, 0.85);
+    return this.photo && Date.now() - this.photo.at < 15 * 60000 ? this.photo.jpeg : null;
+  }
+
+  private look(jpeg: string) {
+    this.photo = { jpeg, at: Date.now() };
+    this.line?.see(jpeg);
+  }
+
+  async showPhoto(file: File, quiet: boolean) {
+    // Unlock the sound now: reading the picture takes longer than a tap lasts.
+    this.audio.unlock();
+    try {
+      const jpeg = await readPhoto(file);
+      this.show({ kind: "photo", title: "Photo", src: `data:image/jpeg;base64,${jpeg}` });
+      await this.wake({ photo: jpeg, say: "Regarde cette photo.", quiet });
+    } catch (e) {
+      this.tell((e as Error).message, "souci");
+    }
+  }
+
+  // ---------- Timers ----------
+
+  private ticking: ReturnType<typeof setInterval> | null = null;
+
+  private keepTimers() {
+    const timers = this.state.timers.filter((t) => !t.over);
+    try {
+      localStorage.setItem(TIMERS_KEY, JSON.stringify(timers));
+    } catch {}
+    if (timers.length && !this.ticking) this.ticking = setInterval(() => this.checkTimers(), 500);
+    if (!timers.length && this.ticking) {
+      clearInterval(this.ticking);
+      this.ticking = null;
+    }
+  }
+  private restoreTimers() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TIMERS_KEY) ?? "[]") as Timer[];
+      const alive = saved.filter((t) => t.end > Date.now());
+      if (alive.length) this.store.set({ timers: alive });
+      this.keepTimers();
+    } catch {}
+  }
+  private checkTimers() {
+    for (const t of this.state.timers) {
+      if (t.over || Date.now() < t.end) continue;
+      this.store.set((s) => ({ timers: s.timers.map((x) => (x.id === t.id ? { ...x, over: true } : x)) }));
+      this.forgetReminder(t.id);
+      void this.ring(t);
+    }
+    this.keepTimers();
+  }
+  private async ring(t: Timer) {
+    this.audio.chime("alarme");
+    navigator.vibrate?.([300, 150, 300, 150, 500]);
+    if (this.open && this.line) {
+      this.expecting = Date.now();
+      this.line.say(`(Le minuteur « ${t.name} » vient de se terminer. Préviens-moi en une phrase.)`);
+    } else {
+      setTimeout(() => this.audio.chime("alarme"), 1400);
+      setTimeout(() => void this.read(`${t.name} : c'est terminé.`).catch(() => {}), 2400);
+    }
+  }
+  stopTimer(id: string) {
+    const t = this.state.timers.find((x) => x.id === id);
+    this.store.set((s) => ({ timers: s.timers.filter((x) => x.id !== id) }));
+    if (t && !t.over) this.forgetReminder(id);
+    this.keepTimers();
+  }
+  private forgetReminder(id: string) {
+    void fetch(`/api/rappels?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  // ---------- Voice outside conversations ----------
+
+  /** Says a text with Delta's voice, or with the one being tried. */
+  async read(text: string, voice?: string): Promise<void> {
+    this.audio.unlock();
+    if (!this.awake) this.audio.use("playback");
+    this.audio.hush();
+    const key = `${voice ?? ""}|${text}`;
+    let data = this.samples.get(key);
+    if (!data) {
+      const res = await fetch("/api/voix/dire", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texte: text, voix: voice }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "La voix n'a pas répondu.");
+      data = await res.arrayBuffer();
+      if (voice) this.samples.set(key, data);
+    }
+    const sound = readWav(data);
+    if (!sound) throw new Error("Son illisible.");
+    this.audio.play(sound.pcm, sound.rate);
+  }
+
+  // ---------- Hands-free ----------
+
+  handsFree(on: boolean, why?: string) {
+    try {
+      localStorage.setItem(HANDS_FREE_KEY, on ? "1" : "0");
+    } catch {}
+    this.store.set({ handsFree: on, ...(why ? { notice: { text: why, tone: "souci" as const } } : {}) });
+    if (on && !this.awake) this.watch.start();
+    else this.watch.stop();
+  }
+
+  // ---------- Memory and device ----------
+
+  private save(end: boolean) {
+    if (this.saver) clearTimeout(this.saver);
+    this.saver = null;
+    if (!this.state.lines.some((l) => l.who === "moi")) return;
+    const send = () =>
+      void fetch("/api/conversation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: this.talk.id, debut: this.talk.start, lignes: this.plainLines(), fin: end }),
+      }).catch(() => {});
+    if (end) send();
+    else this.saver = setTimeout(send, 1200);
+  }
+
+  /** The page is closing: a last word that the browser delivers for us. */
+  private farewell() {
+    if (!this.awake || !this.talk.id || !this.state.lines.some((l) => l.who === "moi")) return;
+    navigator.sendBeacon("/api/conversation", new Blob([JSON.stringify({ id: this.talk.id, fin: true })], { type: "application/json" }));
+  }
+
+  private async keepScreenOn() {
+    try {
+      this.lock = await (navigator as { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen") ?? null;
+    } catch {}
+  }
+
+  private visibility() {
+    if (document.visibilityState === "hidden") {
+      this.hiddenAt = Date.now();
+      return;
+    }
+    if (!this.awake) return;
+    void this.keepScreenOn();
+    // Phones freeze a page in the background: after a while the line is dead anyway.
+    if (!this.audio.awake && Date.now() - this.hiddenAt > 30000) return this.sleep();
+    this.audio.unlock();
+  }
+}
+
+const hostname = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+function randomId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+export const engine = new Engine();

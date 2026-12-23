@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { dayOf, nearDay, now, toLocal } from "@/core/time";
+import { MIN_CODE, devicesOpen, requireOwner } from "@/server/auth";
+import { databaseVariable, db } from "@/server/db";
+import { clockInstalled, clockKey, siteUrl } from "@/server/horloge";
+import { getProfile } from "@/server/profile";
+import { clockRunning } from "@/server/readiness";
+import { SettingsPage } from "@/ui/settings";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Réglages" };
+
+export default async function Reglages() {
+  await requireOwner();
+  const [profile, calendars, running, installed, key, devices, h] = await Promise.all([
+    getProfile(),
+    db.all("calendar"),
+    clockRunning(),
+    clockInstalled(),
+    clockKey(),
+    devicesOpen(),
+    headers(),
+  ]);
+  const site = siteUrl({ host: h.get("x-forwarded-host") ?? h.get("host") ?? "", proto: h.get("x-forwarded-proto") ?? "http" });
+  const tz = profile.city.tz;
+  const today = dayOf(now(tz));
+  return (
+    <SettingsPage
+      profile={profile}
+      calendars={calendars.map((c) => ({ id: c.id, name: c.name, host: hostOf(c.url) }))}
+      clock={{ running, installed, builtIn: Boolean(databaseVariable()), address: `${site}/api/horloge?cle=${key}` }}
+      devices={devices.map((d) => ({ label: d.label, seen: nearDay(dayOf(toLocal(new Date(d.seen), tz)), today), current: d.current }))}
+      minCode={MIN_CODE}
+    />
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}

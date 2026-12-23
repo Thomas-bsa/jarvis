@@ -1,0 +1,117 @@
+"use server";
+
+import { headers } from "next/headers";
+import { parseHour } from "@/core/time";
+import type { Connection, Protocol } from "@/core/types";
+import { databaseVariable, db } from "../db";
+import { installClock, removeClock, siteUrl } from "../horloge";
+import { getProfile } from "../profile";
+import { calendarUrl, tryCalendar } from "../sources/ics";
+import { trigger } from "../tools/protocols";
+import { act, block, line, need, type Outcome } from "./common";
+
+export async function saveProtocol(id: string | null, p: Protocol): Promise<Outcome> {
+  return act(
+    async () => {
+      const protocol = {
+        name: need(line(p.name, 60), "Donne un nom à ce protocole."),
+        instruction: need(block(p.instruction, 2000), "Dis à Delta ce qu'il faut faire."),
+        time: parseHour(p.time),
+        days: [...new Set(p.days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))].sort(),
+        active: Boolean(p.active),
+      };
+      if (protocol.time && !protocol.days.length) need(false, "Choisis au moins un jour.");
+      if (!protocol.days.length) protocol.days = [1, 2, 3, 4, 5, 6, 7];
+      if (id) need(await db.patch("protocol", id, protocol), "Ce protocole n'existe plus.");
+      else await db.add("protocol", protocol);
+    },
+    { plan: true }
+  );
+}
+
+export async function switchProtocol(id: string, active: boolean): Promise<Outcome> {
+  return act(async () => void (await db.patch("protocol", id, { active: Boolean(active) })), { plan: true });
+}
+
+export async function deleteProtocol(id: string): Promise<Outcome> {
+  return act(async () => void (await db.remove("protocol", id)), { plan: true });
+}
+
+export async function saveConnection(id: string | null, c: Connection): Promise<Outcome> {
+  return act(async () => {
+    const address = need(block(c.url, 1000), "Il manque l'adresse à appeler.");
+    let url: URL | null = null;
+    try {
+      url = new URL(address);
+    } catch {}
+    if (!url || !/^https?:$/.test(url.protocol)) need(false, "L'adresse doit commencer par https://.");
+    const header = line(c.header, 2000);
+    if (header && !/^[\w-]+\s*:\s*\S/.test(header)) need(false, "L'en-tête s'écrit « Nom: valeur », par exemple « Authorization: Bearer … ».");
+    const connection: Connection = {
+      name: need(line(c.name, 60), "Donne un nom à cette connexion."),
+      description: line(c.description, 200),
+      url: address,
+      method: c.method === "GET" || c.method === "PUT" ? c.method : "POST",
+      body: block(c.body, 4000),
+      header,
+    };
+    if (id) need(await db.patch("connection", id, connection), "Cette connexion n'existe plus.");
+    else await db.add("connection", connection);
+  });
+}
+
+export async function deleteConnection(id: string): Promise<Outcome> {
+  return act(async () => void (await db.remove("connection", id)));
+}
+
+export async function tryConnection(id: string, value: string): Promise<Outcome> {
+  return act(async () => {
+    const c = need(await db.get("connection", id), "Cette connexion n'existe plus.");
+    const r = await trigger(c, line(value, 500));
+    need(r.ok, `Pas de succès : ${r.say}.`);
+    return { say: r.say };
+  });
+}
+
+export async function addCalendar(address: string, name: string): Promise<Outcome> {
+  return act(
+    async () => {
+      const url = need(calendarUrl(String(address ?? "").slice(0, 2000)), "Colle l'adresse secrète de l'agenda, au format iCal (.ics).");
+      let events = 0;
+      try {
+        events = await tryCalendar(url, (await getProfile()).city.tz);
+      } catch (e) {
+        need(false, /agenda/.test((e as Error).message) ? (e as Error).message : "Cette adresse ne répond pas. Vérifie qu'il s'agit bien de l'adresse iCal.");
+      }
+      await db.add("calendar", { name: line(name, 40) || "Agenda", url });
+      return { say: events ? `Connecté : ${events} dates trouvées autour d'aujourd'hui.` : "Connecté, mais aucune date trouvée pour l'année à venir." };
+    },
+    { plan: true }
+  );
+}
+
+export async function deleteCalendar(id: string): Promise<Outcome> {
+  return act(async () => void (await db.remove("calendar", id)), { plan: true });
+}
+
+export async function startClock(): Promise<Outcome> {
+  return act(async () => {
+    need(databaseVariable(), "L'horloge intégrée a besoin de Supabase. Sur cet ordinateur, utilise l'adresse de secours.");
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+    const site = siteUrl({ host, proto: h.get("x-forwarded-proto") ?? "http" });
+    try {
+      await installClock(site);
+    } catch (e) {
+      console.error("clock", e);
+      need(false, `La base refuse l'horloge intégrée (${(e as Error).message.slice(0, 140)}). Utilise l'adresse de secours ci-dessous.`);
+    }
+    return { say: "Horloge installée. Elle frappera dans la minute." };
+  });
+}
+
+export async function stopClock(): Promise<Outcome> {
+  return act(async () => {
+    await removeClock();
+  });
+}

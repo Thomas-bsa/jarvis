@@ -1,41 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Space_Grotesk } from "next/font/google";
+import { Instrument_Sans, Martian_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 
-const grotesk = Space_Grotesk({
-  variable: "--font-grotesk",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-plex-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
-
-// Everything is personal and live: never prerender pages at build time.
-export const dynamic = "force-dynamic";
+const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument" });
+const serif = Newsreader({ subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz"], variable: "--font-newsreader" });
+const mono = Martian_Mono({ subsets: ["latin"], axes: ["wdth"], variable: "--font-martian" });
 
 export const metadata: Metadata = {
-  title: "Jarvis",
-  description: "Assistant personnel : travail, sommeil, sport.",
-  applicationName: "Jarvis",
-  appleWebApp: { capable: true, title: "Jarvis", statusBarStyle: "black-translucent" },
-  icons: { apple: "/apple-touch-icon.png", icon: "/icon-192.png" },
+  title: { default: "Delta", template: "%s · Delta" },
+  description: "Ton intelligence artificielle personnelle, avec une voix humaine.",
+  applicationName: "Delta",
+  appleWebApp: { capable: true, title: "Delta", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05080D",
+  themeColor: "#05070b",
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${grotesk.variable} ${plexMono.variable} antialiased`}>
-      <body className="min-h-dvh hud-bg">{children}</body>
+    <html lang="fr" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

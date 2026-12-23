@@ -1,17 +1,51 @@
 import type { NextConfig } from "next";
 
-// Everything in Jarvis is personal and live, so every page renders on request.
+const dev = process.env.NODE_ENV === "development";
+
+// The only outside address the browser talks to. DELTA_GEMINI_URL is for tests.
+const voice = [process.env.DELTA_GEMINI_URL || "https://generativelanguage.googleapis.com"]
+  .map((u) => new URL(u).origin)
+  .flatMap((origin) => [origin, origin.replace(/^http/, "ws")])
+  .join(" ");
+
+const policy = [
+  "default-src 'self'",
+  // Next.js writes small scripts in the page itself.
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://upload.wikimedia.org",
+  "font-src 'self' data:",
+  "media-src 'self' blob: data:",
+  `connect-src 'self' ${voice}${dev ? " ws:" : ""}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+// Everything here is personal and live: pages are made on request, never ahead of time.
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   turbopack: {
     rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
   },
   async headers() {
     return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Content-Security-Policy", value: policy },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), screen-wake-lock=(self), geolocation=()" },
+          // "no-referrer" would hide the origin of forms from the server, which then refuses them.
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
       {
         source: "/sw.js",
         headers: [
