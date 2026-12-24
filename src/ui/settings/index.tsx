@@ -21,6 +21,7 @@ export interface SettingsPageProps {
   profile: Profile;
   calendars: LinkedCalendar[];
   clock: ClockState;
+  trial: boolean;
   devices: OpenDevice[];
   minCode: number;
 }
@@ -38,7 +39,7 @@ const PLACES: [string, string][] = [
 ];
 
 /** Every change is kept at once: there is no "save" button to forget. */
-export function SettingsPage({ profile, calendars, clock, devices, minCode }: SettingsPageProps) {
+export function SettingsPage({ profile, calendars, clock, trial, devices, minCode }: SettingsPageProps) {
   const [p, show] = useOptimistic(profile, (x: Profile, c: Partial<Profile>) => ({ ...x, ...c }));
   const [, start] = useTransition();
   const change = (c: Partial<Profile>) =>
@@ -123,7 +124,7 @@ export function SettingsPage({ profile, calendars, clock, devices, minCode }: Se
             </div>
           </Section>
 
-          <Alerts clock={clock} warnBefore={p.warnBefore} onWarn={(warnBefore) => change({ warnBefore })} />
+          <Alerts clock={clock} trial={trial} warnBefore={p.warnBefore} onWarn={(warnBefore) => change({ warnBefore })} />
           <Calendars calendars={calendars} />
           <Privacy profile={p} onChange={change} />
           <Access devices={devices} minCode={minCode} />

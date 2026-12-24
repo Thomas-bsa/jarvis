@@ -1,3 +1,4 @@
+import { UNREACHED } from "@/core/lines";
 import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { AudioDesk, readWav, type Slice } from "./audio";
 import { DirectLine } from "./direct";
@@ -257,7 +258,8 @@ export class Engine {
         this.setup?.navigate("/entrer");
         return;
       }
-      if (trouble === "cle" || /clé Gemini/.test(message)) return this.sleep({ tone: "souci", text: message });
+      // Without the network, the relay would not do better.
+      if (trouble === "cle" || trouble === "reseau" || /clé Gemini/.test(message)) return this.sleep({ tone: "souci", text: message });
       this.toRelay(run, message);
     }
   }
@@ -284,7 +286,10 @@ export class Engine {
     this.store.set({
       mode: "relais",
       repairing: false,
-      notice: { tone: "info", text: `Voix directe indisponible (${reason}). Je passe par le relais : je réponds après chaque phrase.` },
+      notice: {
+        tone: "info",
+        text: `${reason === UNREACHED ? "Ce réseau ne laisse pas passer la voix directe" : `Voix directe indisponible (${reason})`}. Je passe par le relais : je réponds après chaque phrase.`,
+      },
     });
     void this.line.open();
   }

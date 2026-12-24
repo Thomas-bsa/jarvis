@@ -61,7 +61,10 @@ export interface LineContext {
 }
 
 export async function post<T>(url: string, body: unknown, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init });
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init }).catch((e) => {
+    // Browsers say this in English, each in its own way.
+    throw init.signal?.aborted ? e : Object.assign(new Error("Je n'arrive pas à joindre le réseau."), { trouble: "reseau" });
+  });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string; trouble?: string };
   if (!res.ok) throw Object.assign(new Error(data.error ?? `Erreur ${res.status}`), { trouble: data.trouble, status: res.status });
   return data;

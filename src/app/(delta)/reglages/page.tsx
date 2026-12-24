@@ -30,6 +30,7 @@ export default async function Reglages() {
       profile={profile}
       calendars={calendars.map((c) => ({ id: c.id, name: c.name, host: hostOf(c.url) }))}
       clock={{ running, installed, builtIn: Boolean(databaseVariable()), address: `${site}/api/horloge?cle=${key}` }}
+      trial={process.env.VERCEL_ENV === "preview"}
       devices={devices.map((d) => ({ label: d.label, seen: nearDay(dayOf(toLocal(new Date(d.seen), tz)), today), current: d.current }))}
       minCode={MIN_CODE}
     />

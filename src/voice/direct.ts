@@ -1,11 +1,30 @@
+import { UNREACHED, closeReason, wayAfter } from "@/core/lines";
 import type { LiveAttempt, LiveTicket } from "@/core/types";
 import { base64ToPcm, pcmToBase64 } from "./audio";
 import { post, type LineContext, type LineEvents, type TalkLine, type ToolAnswer } from "./line";
-import { closeReason, hear, micClosed, readMessage, say, see, type ServerMessage } from "./wire";
+import { hear, micClosed, readMessage, say, see, type ServerMessage } from "./wire";
 
-const SETUP_TIMEOUT = 9000;
+const REACH = 5000; // to get through to Google
+const HURRY = 4000;
+const ANSWER = 9000; // for Google to be ready
+const TUNNEL = 45000; // how long the network may vanish in the middle of a conversation
 const BACKLOG = 120; // slices of 40 ms kept while the line is being repaired
 const SILENT = "A".repeat(1708); // 40 ms of nothing: tells Gemini we are still there
+
+/** When this network last proved to let no live line through, as some do at school or at work. */
+let walled = 0;
+
+/** Resolves when the network returns, or after a while, to go and see. */
+const networkBack = (ms: number) =>
+  new Promise<void>((go) => {
+    const done = () => {
+      clearTimeout(timer);
+      removeEventListener("online", done);
+      go();
+    };
+    const timer = setTimeout(done, ms);
+    addEventListener("online", done);
+  });
 
 /** The live conversation: sound goes both ways without waiting for turns. */
 export class DirectLine implements TalkLine {
@@ -51,10 +70,15 @@ export class DirectLine implements TalkLine {
 
   /** Tries every remaining way in, best first. */
   private async connect(again: boolean): Promise<void> {
+    const start = Date.now();
+    let missed = false;
+    let last = "aucune ligne";
     while (!this.closed && this.index < this.ticket!.attempts.length) {
-      const reason = await this.dial(this.setup());
+      const wary = missed || Date.now() - walled < 10 * 60000;
+      const reason = (await this.freshPass()) ? await this.dial(this.setup(), wary ? HURRY : REACH) : UNREACHED;
       if (this.closed) return;
       if (!reason) {
+        walled = 0;
         if (!again || this.failures.length) this.report(this.attempt.label);
         if (again && !this.handle) this.epoch++;
         this.live = true;
@@ -65,6 +89,20 @@ export class DirectLine implements TalkLine {
         backlog.forEach((m) => this.send(m));
         return;
       }
+      last = reason;
+      if (reason === UNREACHED) {
+        // Another model would not help: the way there is closed.
+        if (again || !navigator.onLine) {
+          // A tunnel, a lift, a change of network: wait for it to come back.
+          if (Date.now() - start > TUNNEL) break;
+          await networkBack(1500);
+        } else if (wary) {
+          walled = Date.now();
+          break;
+        }
+        missed = true;
+        continue;
+      }
       if (this.handle) {
         // The interrupted session cannot be found again: start afresh, with a recap.
         this.handle = null;
@@ -73,19 +111,23 @@ export class DirectLine implements TalkLine {
       this.giveUp(reason);
     }
     if (this.closed) return;
-    this.report(null);
-    const last = this.failures[this.failures.length - 1]?.reason ?? "aucune ligne";
+    if (this.failures.length) this.report(null);
     this.shut();
     this.events.lost(last, /quota/.test(last) ? "quota" : undefined);
   }
 
-  /** On to the next way in. An exhausted model is exhausted whatever the options, web search aside: it has its own quota. */
   private giveUp(reason: string) {
-    const { model, label } = this.attempt;
     const { attempts } = this.ticket!;
-    const all = /quota/.test(reason) && !label.includes("+web");
-    do this.failures.push({ label: attempts[this.index++].label, reason });
-    while (all && attempts[this.index]?.model === model);
+    const next = wayAfter(attempts, this.index, reason);
+    while (this.index < next) this.failures.push({ label: attempts[this.index++].label, reason });
+  }
+
+  /** A pass lasts an hour: a longer conversation needs another one. */
+  private async freshPass(): Promise<boolean> {
+    if (this.ticket!.expires - Date.now() > 60000) return true;
+    const pass = await post<{ url: string; expires: number }>("/api/voix/session", { renouveler: true }).catch(() => null);
+    if (pass) this.ticket = { ...this.ticket!, ...pass };
+    return Boolean(pass);
   }
 
   private setup(): Record<string, unknown> {
@@ -107,12 +149,13 @@ export class DirectLine implements TalkLine {
   }
 
   /** Opens one connection. Resolves to null when Gemini is listening, or to what went wrong. */
-  private dial(setup: object): Promise<string | null> {
+  private dial(setup: object, patience: number): Promise<string | null> {
     return new Promise((done) => {
       const ws = new WebSocket(this.ticket!.url);
       ws.binaryType = "arraybuffer";
       this.ws = ws;
       let settled = false;
+      let reached = false;
       const settle = (reason: string | null) => {
         if (settled) return;
         settled = true;
@@ -123,12 +166,16 @@ export class DirectLine implements TalkLine {
         }
         done(reason);
       };
-      const timer = setTimeout(() => settle("pas de réponse"), SETUP_TIMEOUT);
+      let timer = setTimeout(() => settle(UNREACHED), patience);
       let chain = Promise.resolve();
-      ws.onopen = () => ws.send(JSON.stringify({ setup }));
-      ws.onerror = () => settle("connexion impossible");
+      ws.onopen = () => {
+        reached = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => settle("pas de réponse"), ANSWER);
+        ws.send(JSON.stringify({ setup }));
+      };
       ws.onclose = (e) => {
-        const reason = closeReason(e.code, e.reason);
+        const reason = reached ? closeReason(e.code, e.reason) : UNREACHED;
         if (!settled) settle(reason);
         else if (this.ws === ws) this.dropped(e.code, reason);
       };
@@ -206,18 +253,7 @@ export class DirectLine implements TalkLine {
     this.repairing = true;
     this.live = false;
     this.events.repairing();
-    try {
-      if (this.ticket!.expires - Date.now() < 60000) {
-        const pass = await post<{ url: string; expires: number }>("/api/voix/session", { renouveler: true });
-        this.ticket = { ...this.ticket!, ...pass };
-      }
-      await this.connect(true);
-    } catch (e) {
-      if (!this.closed) {
-        this.shut();
-        this.events.lost((e as Error).message);
-      }
-    }
+    await this.connect(true);
   }
 
   private send(message: object) {
@@ -234,7 +270,7 @@ export class DirectLine implements TalkLine {
     this.send(hear(pcmToBase64(pcm)));
   }
   say(text: string) {
-    this.send(say(text));
+    this.send(say(text, this.attempt.model));
   }
   see(jpeg: string) {
     if (this.live) this.send(see(jpeg)); // a late picture is worth nothing

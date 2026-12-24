@@ -214,7 +214,7 @@ function Notice() {
   }, [notice]);
   if (!notice) return null;
   return (
-    <div role="status" className="fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 mx-auto flex max-w-md animate-monter items-start gap-2 rounded-xl border border-trait-fort bg-nuit-3 py-2 pr-1 pl-4 text-[0.9375rem] leading-snug lg:top-6">
+    <div role="status" className="fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 mx-auto flex max-w-md animate-monter items-start gap-2 rounded-xl border border-trait-fort bg-nuit-3 py-2 pr-1 pl-4 text-[0.9375rem] leading-snug lg:top-6 lg:max-w-sm">
       <p className={`flex-1 py-1.5 ${notice.tone === "souci" ? "text-braise" : ""}`}>{notice.text}</p>
       <IconButton icon="fermer" label="Fermer" onClick={() => engine.tell(null)} className="!size-9" />
     </div>

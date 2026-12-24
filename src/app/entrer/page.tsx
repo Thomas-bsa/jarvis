@@ -49,7 +49,7 @@ function SilentDatabase({ detail }: { detail: string }) {
     <Threshold>
       <h1 className="font-serif text-4xl leading-tight">La mémoire de Delta ne répond pas</h1>
       <p className="mt-3 text-brume">
-        Une base Supabase gratuite s&apos;endort après une semaine sans visite. Ouvre-la sur supabase.com, touche « Restore project », attends deux minutes, puis recharge cette page.
+        Une base Supabase gratuite s&apos;endort après une semaine sans visite. Ouvre-la sur supabase.com, touche « Resume project » ou « Restore project », patiente quelques minutes, puis recharge cette page.
       </p>
       <p className="releve mt-6 text-brume">{detail}</p>
     </Threshold>

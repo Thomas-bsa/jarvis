@@ -1,6 +1,7 @@
 import "server-only";
+import { UNREACHED, closeReason, wayAfter, wayInWords } from "@/core/lines";
 import type { Profile } from "@/core/types";
-import { closeReason, readMessage, say } from "@/voice/wire";
+import { readMessage, say } from "@/voice/wire";
 import { databaseVariable, db } from "./db";
 import { GeminiError, gemini, think } from "./gemini";
 import { clockRunning } from "./readiness";
@@ -62,13 +63,18 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
 /** Opens real voice lines until one of them speaks. */
 async function tryLive(profile: Profile): Promise<Check> {
   const ticket = await openTicket({ system: "Tu es Delta. Réponds en français, en un mot.", profile });
+  const ways = ticket.attempts;
   const failed: { label: string; reason: string }[] = [];
-  for (const attempt of ticket.attempts) {
+  const tried: string[] = [];
+  const begun = Date.now();
+  for (let i = 0; i < ways.length && Date.now() - begun < 80000; ) {
+    const { label, model, setup } = ways[i];
     const start = Date.now();
     const result = await new Promise<string>((done) => {
       const ws = new WebSocket(ticket.url);
       ws.binaryType = "arraybuffer";
-      const timer = setTimeout(() => finish("pas de réponse"), 12000);
+      let reached = false;
+      const timer = setTimeout(() => finish(reached ? "pas de réponse" : UNREACHED), 12000);
       const finish = (r: string) => {
         clearTimeout(timer);
         try {
@@ -76,22 +82,25 @@ async function tryLive(profile: Profile): Promise<Check> {
         } catch {}
         done(r);
       };
-      ws.onopen = () => ws.send(JSON.stringify({ setup: attempt.setup }));
-      ws.onerror = () => finish("connexion impossible");
-      ws.onclose = (e) => finish(closeReason(e.code, e.reason));
+      ws.onopen = () => {
+        reached = true;
+        ws.send(JSON.stringify({ setup }));
+      };
+      ws.onclose = (e) => finish(reached ? closeReason(e.code, e.reason) : UNREACHED);
       ws.onmessage = async (e) => {
         const m = await readMessage(e.data);
-        if (m.setupComplete) ws.send(JSON.stringify(say("Dis seulement : prêt.")));
+        if (m.setupComplete) ws.send(JSON.stringify(say("Dis seulement : prêt.", model)));
         if (m.serverContent?.modelTurn?.parts?.some((p) => p.inlineData?.data)) finish("ok");
       };
     });
     if (result === "ok") {
-      await rememberAttempts(attempt.label, failed);
-      const web = attempt.label.includes("+web") ? ", avec recherche Google" : "";
-      return { ok: true, say: `${attempt.model} parle après ${Date.now() - start} ms${web}${failed.length ? ` (écarté : ${failed.map((f) => `${f.label}, ${f.reason}`).join(" ; ")})` : ""}` };
+      await rememberAttempts(label, failed);
+      return { ok: true, say: `${wayInWords(label)} : première voix en ${Date.now() - start} ms${tried.length ? `. Écarté : ${tried.join(" ; ")}` : ""}` };
     }
-    failed.push({ label: attempt.label, reason: result });
+    if (result === UNREACHED) return { ok: false, say: "Le serveur n'arrive pas à joindre Google. Réessaie dans un instant." };
+    tried.push(`${wayInWords(label)} (${result})`);
+    for (const next = wayAfter(ways, i, result); i < next; i++) failed.push({ label: ways[i].label, reason: result });
   }
   await rememberAttempts(null, failed);
-  return { ok: false, say: `Aucune ligne vocale n'a répondu. ${failed.map((f) => `${f.label} : ${f.reason}`).join(" ; ")}` };
+  return { ok: false, say: `Aucune ligne vocale n'a répondu : ${tried.join(" ; ")}. Delta passera par le relais.` };
 }

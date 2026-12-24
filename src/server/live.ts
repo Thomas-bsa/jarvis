@@ -1,4 +1,5 @@
 import "server-only";
+import { chooseModels, modern } from "@/core/lines";
 import type { LiveAttempt, LiveTicket, Profile } from "@/core/types";
 import { isClassic } from "@/core/voices";
 import { cached, db } from "./db";
@@ -11,73 +12,72 @@ import { ASIDE, liveTools } from "./tools";
 // of ways to connect. If the first one is refused (quota, model gone, option not
 // allowed), it simply tries the next.
 
-// Best first. "duplex" cannot take written turns, and the others are not assistants.
-const KNOWN = ["gemini-live-1", "gemini-4-live", "gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
-const NOT_FOR_US = /translate|transcribe|tts|image|music|robotics|duplex|avatar|thinking|embedding/;
-
 interface ModelPage {
   models?: { name: string; supportedGenerationMethods?: string[] }[];
 }
 
 async function voiceModels(): Promise<string[]> {
-  const found = await cached("modeles-voix", 12 * 3600, async () => {
+  const found = await cached("modeles-direct", 12 * 3600, async () => {
     const r = await gemini<ModelPage>("models?pageSize=1000", { timeout: 6000 });
-    return (r.models ?? [])
-      .filter((m) => m.supportedGenerationMethods?.includes("bidiGenerateContent"))
-      .map((m) => m.name.replace(/^models\//, ""))
-      .filter((name) => !NOT_FOR_US.test(name));
+    return (r.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("bidiGenerateContent")).map((m) => m.name.replace(/^models\//, ""));
   }).catch(() => [] as string[]);
-  if (!found.length) return KNOWN.slice(0, 4);
-  return found.sort((a, b) => rank(b) - rank(a)).slice(0, 4);
+  return chooseModels(found);
 }
-
-/** "gemini-live-2" over "gemini-live-1" over "gemini-4-live" over the older previews. */
-function rank(name: string): number {
-  const live = /^gemini-live-(\d+(?:\.\d+)?)/.exec(name);
-  const dated = /^gemini-(\d+(?:\.\d+)?)/.exec(name);
-  let score = live ? 1000 + Number(live[1]) * 10 : Number(dated?.[1] ?? 0) * 10;
-  if (/native-audio/.test(name)) score -= 100;
-  if (/preview|exp/.test(name)) score -= 5;
-  return score;
-}
-
-/** Models of the 2.5 and 3.1 generations know neither spoken languages nor slow tools. */
-const modern = (name: string) => /^gemini-live-/.test(name) || Number(/^gemini-(\d+(?:\.\d+)?)/.exec(name)?.[1] ?? 0) >= 3.5;
 
 interface Session {
   system: string;
   profile: Profile;
 }
 
-function attempt(model: string, { system, profile }: Session, extras: { search: boolean; full: boolean }): LiveAttempt {
-  const async = modern(model);
-  const voice = async && extras.full ? profile.voice : closestClassic(profile.voice);
-  const tools: object[] = [{ functionDeclarations: liveTools(async) }];
-  if (extras.search) tools.push({ googleSearch: {} });
+interface Extras {
+  /** Google search, which has its own quota. */
+  search?: boolean;
+  /** Everything recent models can do. Without it: only what every model has always accepted. */
+  full?: boolean;
+  /** One of the thirty voices that every model knows. */
+  classic?: boolean;
+}
+
+function attempt(model: string, { system, profile }: Session, { search = false, full = false, classic = !full }: Extras): LiveAttempt {
+  const voice = classic ? closestClassic(profile.voice) : profile.voice;
+  const tools: object[] = [{ functionDeclarations: liveTools(full) }];
+  if (search) tools.push({ googleSearch: {} });
   return {
-    label: `${model}${extras.search ? "+web" : ""}${extras.full ? "" : "-simple"}`,
+    label: `${model}${search ? "+web" : ""}${full ? (classic ? "-classique" : "") : "-simple"}`,
     model,
-    async,
+    async: full,
     setup: {
       model: `models/${model}`,
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: {
           // Without a language, voices speak French with an American accent.
-          ...(async && extras.full ? { languageCode: "fr-FR" } : {}),
+          ...(full ? { languageCode: "fr-FR" } : {}),
           voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.id } },
         },
-        ...(extras.full ? { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" } : {}),
+        ...(full ? { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" } : {}),
       },
       systemInstruction: { parts: [{ text: system }] },
       tools,
-      inputAudioTranscription: async && extras.full ? { languageCodes: ["fr-FR"], customVocabulary: ["Delta"] } : {},
+      inputAudioTranscription: full ? { languageCodes: ["fr-FR"], customVocabulary: ["Delta"] } : {},
       outputAudioTranscription: {},
       // Old parts of a long talk fade out: no time limit, and the free quota lasts.
-      contextWindowCompression: { triggerTokens: "26000", slidingWindow: { targetTokens: "12000" } },
+      contextWindowCompression: full ? { triggerTokens: "26000", slidingWindow: { targetTokens: "12000" } } : { slidingWindow: {} },
       sessionResumption: {},
     },
   };
+}
+
+/** Every way to talk with this model, best first. */
+function waysWith(model: string, place: number, profile: Profile): Extras[] {
+  const ways: Extras[] = [];
+  if (modern(model)) {
+    if (place < 2) ways.push({ full: true, search: true });
+    ways.push({ full: true });
+    // A voice from the larger catalogue may be unknown to this model.
+    if (place === 0 && !isClassic(profile.voice.id)) ways.push({ full: true, classic: true });
+  }
+  return [...ways, {}];
 }
 
 type Failures = Record<string, { at: number; times: number }>;
@@ -87,15 +87,7 @@ const resting = (f?: Failures[string]) => Boolean(f && Date.now() - f.at < 10 * 
 
 export async function openTicket(session: Session): Promise<LiveTicket> {
   const [models, history, pass] = await Promise.all([voiceModels(), db.get("state", "voix").catch(() => null), createPass()]);
-  const attempts: LiveAttempt[] = [];
-  models.forEach((model, i) => {
-    if (modern(model) && i < 2) attempts.push(attempt(model, session, { search: true, full: true }));
-    attempts.push(attempt(model, session, { search: false, full: true }));
-    if (i === 0) attempts.push(attempt(model, session, { search: false, full: false }));
-  });
-  if (!isClassic(session.profile.voice.id) && models[0]) {
-    attempts.push(attempt(models[0], { ...session, profile: { ...session.profile, voice: closestClassic(session.profile.voice) } }, { search: false, full: true }));
-  }
+  const attempts = models.flatMap((model, i) => waysWith(model, i, session.profile).map((extras) => attempt(model, session, extras)));
   // What failed recently goes last, so that a tired model costs nothing at the next start.
   const failed = (history?.failed ?? {}) as Failures;
   const since = (a: LiveAttempt) => (resting(failed[a.label]) ? failed[a.label].at : 0);

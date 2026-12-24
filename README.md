@@ -24,7 +24,7 @@ Delta est une application web qui s'installe comme une vraie application, sur t�
 | Mémoire et horloge | [Supabase](https://supabase.com), Postgres | offre gratuite |
 | Voix et intelligence | [Gemini](https://aistudio.google.com) (Live, texte et synthèse) | offre gratuite, avec quota |
 
-L'appareil parle directement à Gemini avec un laissez-passer d'une heure : la vraie clé ne quitte jamais le serveur. Si le modèle vocal le plus récent est épuisé ou refusé, Delta passe au suivant, puis à un relais phrase par phrase, et enfin à la voix de l'appareil. La conversation ne s'arrête pas pour autant.
+L'appareil parle directement à Gemini avec un laissez-passer d'une heure : la vraie clé ne quitte jamais le serveur. Si le modèle vocal le plus récent est épuisé ou refusé, Delta passe au suivant, puis à un relais phrase par phrase, et enfin à la voix de l'appareil. Une coupure de réseau (tunnel, ascenseur) se répare en gardant le fil.
 
 ## Mettre Delta en ligne
 
@@ -36,6 +36,8 @@ L'appareil parle directement à Gemini avec un laissez-passer d'une heure : la v
 6. Dans Réglages, Diagnostic, « Lancer l'examen » vérifie chaque organe pour de vrai.
 
 La table nécessaire, `delta_docs`, se crée toute seule.
+
+**Si un déploiement échoue aussitôt, sans journal de compilation**, la base Supabase est sans doute en pause : l'offre gratuite s'arrête après une semaine sans activité, et Vercel refuse alors de déployer. Ouvrir le projet sur [supabase.com](https://supabase.com/dashboard), le réveiller (« Resume project »), attendre l'état « Healthy », puis redéployer. L'horloge de Delta, une fois démarrée, interroge la base assez souvent pour que cela n'arrive plus.
 
 ### Variables
 
@@ -57,7 +59,7 @@ La table nécessaire, `delta_docs`, se crée toute seule.
 ```bash
 npm install
 GEMINI_API_KEY=… npm run dev   # http://localhost:3000
-npm test                       # dates, calculs, agendas, texte
+npm test                       # dates, calculs, agendas, texte, choix des modèles vocaux
 npm run typecheck && npm run lint
 ```
 
@@ -65,7 +67,7 @@ Sans base de données, tout va dans le fichier `.data/delta.json`.
 
 | Dossier | Contenu |
 | --- | --- |
-| `src/core` | Règles pures : dates, calculs, soleil, texte, voix |
+| `src/core` | Règles pures : dates, calculs, soleil, texte, voix et modèles vocaux |
 | `src/server` | Base, accès, personnalité, outils, horloge, notifications |
 | `src/voice` | Le moteur de conversation, côté appareil : micro, haut-parleur, lignes directe et relais |
 | `src/ui` | La console, les pages et l'hologramme (WebGL) |

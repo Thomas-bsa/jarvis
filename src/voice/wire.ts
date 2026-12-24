@@ -26,14 +26,9 @@ export async function readMessage(data: unknown): Promise<ServerMessage> {
   return JSON.parse(text) as ServerMessage;
 }
 
-export const say = (text: string) => ({ realtimeInput: { text } });
+/** Written words. The 2.5 generation wants a complete turn; the later ones take words as they come. */
+export const say = (text: string, model: string) =>
+  /^gemini-2/.test(model) ? { clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } } : { realtimeInput: { text } };
 export const hear = (pcm: string) => ({ realtimeInput: { audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } } });
 export const see = (jpeg: string) => ({ realtimeInput: { video: { data: jpeg, mimeType: "image/jpeg" } } });
 export const micClosed = { realtimeInput: { audioStreamEnd: true } };
-
-/** Why a line was cut, in words that help. */
-export function closeReason(code: number, reason: string): string {
-  if (/quota|exhausted|rate|limit/i.test(reason)) return "quota épuisé";
-  if (/not found|not supported|unsupported|unavailable/i.test(reason)) return `modèle indisponible (${reason.slice(0, 120)})`;
-  return reason ? reason.slice(0, 160) : `ligne coupée (${code})`;
-}

@@ -17,12 +17,28 @@ export interface ClockState {
 
 const WARNINGS = [0, 5, 10, 15, 30, 60];
 
-export function Alerts({ clock, warnBefore, onWarn }: { clock: ClockState; warnBefore: number; onWarn: (minutes: number) => void }) {
+interface AlertsProps {
+  clock: ClockState;
+  /** A preview deployment: phones and the clock must be tied to the real address. */
+  trial: boolean;
+  warnBefore: number;
+  onWarn: (minutes: number) => void;
+}
+
+export function Alerts({ clock, trial, warnBefore, onWarn }: AlertsProps) {
   return (
     <Section id="rappels" title="Rappels" note="Deux choses à allumer une fois, pour que Delta sonne même quand l'application est fermée.">
       <div className="space-y-8">
-        <Here />
-        <Clock clock={clock} />
+        {trial ? (
+          <p className="max-w-prose">
+            Tu es dans une version d&apos;essai. Les notifications et l&apos;horloge s&apos;allumeront à l&apos;adresse définitive de Delta, après sa mise en ligne.
+          </p>
+        ) : (
+          <>
+            <Here />
+            <Clock clock={clock} />
+          </>
+        )}
         <Field label="Prévenir avant un rendez-vous" className="max-w-xs">
           <select value={warnBefore} onChange={(e) => onWarn(Number(e.target.value))} className="champ">
             {WARNINGS.map((m) => (
@@ -142,7 +158,7 @@ function Clock({ clock }: { clock: ClockState }) {
         {clock.installed && <Remove label="Arrêter" busy={busy} onConfirm={() => run(stopClock)} />}
       </div>
       <p className="mt-2 max-w-prose text-[0.9375rem] text-brume">
-        {clock.builtIn ? "Elle vit dans ta base Supabase et réveille Delta à l'heure des rappels et des protocoles. Aucun compte à créer." : "Sans Supabase, il faut un service extérieur pour réveiller Delta."}
+        {clock.builtIn ? "Elle vit dans ta base Supabase et réveille Delta à l'heure des rappels et des protocoles. Tant qu'elle bat, ta base gratuite ne s'endort pas." : "Sans Supabase, il faut un service extérieur pour réveiller Delta."}
       </p>
       <Problem>{error}</Problem>
       <details className="mt-2 text-[0.9375rem]" open={!clock.builtIn || Boolean(error)}>
