@@ -2,6 +2,7 @@ import "server-only";
 import type { Timing, ToolResult } from "@/core/types";
 import { agendaTools } from "./agenda";
 import { deviceTools } from "./device";
+import { healthTools } from "./health";
 import { no, type Args, type Tool, type ToolContext } from "./kit";
 import { listTools } from "./lists";
 import { memoryTools } from "./memory";
@@ -9,7 +10,7 @@ import { mindTools } from "./mind";
 import { protocolTools } from "./protocols";
 import { worldTools } from "./world";
 
-export const TOOLS: Tool[] = [...agendaTools, ...listTools, ...memoryTools, ...worldTools, ...mindTools, ...protocolTools, ...deviceTools];
+export const TOOLS: Tool[] = [...agendaTools, ...listTools, ...memoryTools, ...healthTools, ...worldTools, ...mindTools, ...protocolTools, ...deviceTools];
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Tools that work while Delta keeps talking. */

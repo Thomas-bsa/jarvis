@@ -3,9 +3,11 @@ import { retell } from "@/core/recall";
 import { clip } from "@/core/text";
 import { addDays, clock, dayOf, daysWords, hourOf, longDay, nearDay, now, weekdayName } from "@/core/time";
 import type { Profile } from "@/core/types";
+import { agendaBetween, remindersBetween, sayAgenda } from "./agenda";
 import { db } from "./db";
+import { healthForDelta } from "./google/health";
+import { completeLink, has, type GoogleLink } from "./google/link";
 import { lastTalks, nameOf, related } from "./memory";
-import { agendaBetween, remindersBetween, sayAgenda } from "./tools/agenda";
 import { urgentItems } from "./tools/lists";
 
 // Who Delta is, and what it knows when a conversation starts. Kept short on purpose:
@@ -83,20 +85,29 @@ interface About {
   resume?: string | null;
 }
 
+/** What is linked, so that Delta neither promises too much nor forgets what it can do. */
+function sayGoogle(link: GoogleLink): string {
+  if (link.cut) return "Google a retiré l'autorisation : son agenda et sa santé ne sont plus à jour. Dis-le une fois, et propose d'ouvrir les réglages pour relier le compte de nouveau.";
+  const [agenda, sante] = [has(link, "agenda"), has(link, "sante")];
+  const on = agenda && sante ? "Google Agenda et Google Health sont reliés." : agenda ? "Google Agenda est relié, pas Google Health." : sante ? "Google Health est relié, pas Google Agenda." : "Ni Google Agenda ni Google Health ne sont reliés.";
+  return `${on}${agenda ? " Ce que tu écris dans l'agenda arrive aussitôt sur son téléphone." : ""}${agenda && sante ? "" : " Si on te le demande, cela se fait dans les réglages, partie Google."}`;
+}
+
 /** Everything worth knowing before the first word. */
 export async function context(p: Profile, { talk = null, sentence = null, resume = null }: About = {}): Promise<string> {
   const tz = p.city.tz;
   const current = now(tz);
   const today = dayOf(current);
-  const [{ items }, reminders, urgent, { fact, protocol, connection }, past, echo, resumed] = await Promise.all([
+  const [{ items }, reminders, urgent, { fact, protocol, connection, state }, past, echo, resumed, health] = await Promise.all([
     agendaBetween(today, addDays(today, 2), p),
     remindersBetween(current, `${addDays(today, 2)}T23:59`, true),
     urgentItems(tz),
-    db.several("fact", "protocol", "connection"),
+    db.several("fact", "protocol", "connection", "state"),
     // Delta without its memories is still better than no Delta.
     lastTalks(p, talk).catch((e) => void console.error("memory", e)),
     sentence ? related(sentence, p, talk).catch(() => null) : null,
     resume ? db.get("talk", resume).catch(() => null) : null,
+    healthForDelta(p).catch(() => null),
   ]);
 
   const calendar = Array.from({ length: 10 }, (_, i) => addDays(today, i + 1)).map((d) => `${weekdayName(d)} ${d}`);
@@ -110,6 +121,7 @@ export async function context(p: Profile, { talk = null, sentence = null, resume
   if (urgent.length) {
     blocks.push(`# À faire\n${urgent.map((i) => `- ${clip(i.text, 100)}${i.due ? ` (${i.due < today ? "en retard, " : ""}pour ${nearDay(i.due, today)})` : ""}`).join("\n")}`);
   }
+  if (health) blocks.push(`# Santé, mesurée par Google Health\n${health}\nLe détail et l'historique sont dans l'outil sante. Glisse un mot de la nuit dans un point du matin. Tu n'es pas médecin : décris, compare à ses habitudes, n'invente aucun diagnostic.`);
   if (fact.length) {
     let room = 8000;
     const known: string[] = [];
@@ -128,6 +140,7 @@ export async function context(p: Profile, { talk = null, sentence = null, resume
       `# Protocoles\n${protocol.map((x) => `- ${x.name}${x.time && x.active ? ` (seul, ${daysWords(x.days)} à ${clock(x.time)})` : ""}`).join("\n")}`
     );
   }
+  blocks.push(`# Google\n${sayGoogle(completeLink(state.find((s) => s.id === "google")))}`);
   if (connection.length) blocks.push(`# Connexions\n${connection.map((c) => `- ${c.name}${c.description ? ` : ${clip(c.description, 120)}` : ""}`).join("\n")}`);
   return blocks.join("\n\n");
 }

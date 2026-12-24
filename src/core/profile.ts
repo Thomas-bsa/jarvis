@@ -14,6 +14,7 @@ export const DEFAULT_PROFILE: Profile = {
   traits: { humour: 45, candour: 60, brevity: 65 },
   keepTalks: true,
   learn: true,
+  health: true,
   bargeIn: true,
   sounds: true,
   warnBefore: 15,

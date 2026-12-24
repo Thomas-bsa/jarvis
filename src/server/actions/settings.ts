@@ -5,6 +5,7 @@ import type { Profile } from "@/core/types";
 import { MIN_CODE, changeCode, rightCode, signOut, signOutOthers } from "../auth";
 import { cleanProfile } from "../clean";
 import { db } from "../db";
+import { unlink } from "../google/link";
 import { removeClock } from "../horloge";
 import { getProfile, saveProfile } from "../profile";
 import { act, need, type Outcome } from "./common";
@@ -30,6 +31,7 @@ export async function eraseEverything(code: string): Promise<Outcome> {
   const result = await act(async () => {
     need(await rightCode(String(code)), "Ce n'est pas le bon code.");
     await removeClock().catch(() => {});
+    await unlink().catch(() => {});
     await db.erase();
     await signOut();
   });

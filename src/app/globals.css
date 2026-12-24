@@ -20,6 +20,12 @@
   --color-courbe-2: #c7801f;
   --color-courbe-3: #3da372;
 
+  /* From awake to deep sleep, one hue, checked the same way. */
+  --color-phase-1: #b9dcf4;
+  --color-phase-2: #7fbde9;
+  --color-phase-3: #4aa3df;
+  --color-phase-4: #2b78b3;
+
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-mono: var(--font-martian), ui-monospace, monospace;

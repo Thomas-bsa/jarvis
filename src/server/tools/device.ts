@@ -8,7 +8,7 @@ import { saveProfile } from "../profile";
 import { searchCity } from "../sources/weather";
 import { choice, int, no, num, oneOf, str, text, yes, type Tool } from "./kit";
 
-const PAGES = { console: "/", journee: "/journee", memoire: "/memoire", protocoles: "/protocoles", reglages: "/reglages" } as const;
+const PAGES = { console: "/", journee: "/journee", sante: "/sante", memoire: "/memoire", protocoles: "/protocoles", reglages: "/reglages" } as const;
 const SETTINGS = ["humour", "franchise", "concision", "voix", "ville", "appellation", "tutoiement"] as const;
 const TRAITS = { humour: "humour", franchise: "candour", concision: "brevity" } as const;
 

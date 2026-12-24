@@ -76,7 +76,7 @@ export default function Plot({ functions, min, max }: { functions: string[]; min
             className="block touch-pan-y"
             onPointerMove={(e) => read(e.clientX)}
             onPointerDown={(e) => read(e.clientX)}
-            onPointerLeave={() => setAt(null)}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setAt(null)}
             onKeyDown={move}
             onBlur={() => setAt(null)}
           >

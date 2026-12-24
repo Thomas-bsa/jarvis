@@ -16,7 +16,7 @@ export function Privacy({ profile, onChange }: { profile: Profile; onChange: (c:
       </div>
       <p className="mt-4 max-w-prose text-[0.9375rem] text-brume">
         Pour comprendre et parler, Delta envoie ta voix, tes textes et ce que tu montres à Gemini, de Google. Avec une clé gratuite, Google peut les relire et s&apos;en servir pour améliorer ses produits : évite d&apos;y confier des
-        secrets. Avec une clé payante, non.
+        secrets. Avec une clé payante, non. Cela vaut aussi pour ton agenda et ta santé quand Delta t&apos;en parle ; pour la santé, un réglage de la partie Google l&apos;empêche.
       </p>
       <div className="mt-5 flex flex-wrap items-start gap-3">
         <a href="/api/export" download className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-trait-fort px-4 text-[0.9375rem] hover:border-glace hover:text-glace">
@@ -42,7 +42,7 @@ function Erase() {
   }
   return (
     <div className="w-full space-y-3 rounded-xl border border-braise/40 p-4">
-      <p>Mémoire, agenda, listes, notes, protocoles et code d&apos;accès : tout disparaît, sans retour possible. Delta renaîtra de zéro.</p>
+      <p>Mémoire, agenda, listes, notes, santé, protocoles et code d&apos;accès : tout disparaît, sans retour possible. Delta renaîtra de zéro.</p>
       <Field label="Ton code, pour confirmer" className="max-w-xs">
         <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus autoComplete="current-password" className="champ" />
       </Field>

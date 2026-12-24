@@ -13,6 +13,7 @@ export const DOING: Record<string, string> = {
   memoire_oublier: "J'oublie",
   memoire_chercher: "Je cherche dans ma mémoire",
   note_enregistrer: "Je prends note",
+  sante: "Je regarde les mesures",
   meteo: "Je regarde le ciel",
   actualites: "Je lis la presse",
   encyclopedie: "J'ouvre l'encyclopédie",

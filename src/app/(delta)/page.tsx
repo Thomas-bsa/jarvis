@@ -1,5 +1,6 @@
 import { requireOwner } from "@/server/auth";
 import { db } from "@/server/db";
+import { syncHealthLater } from "@/server/google/health";
 import { getProfile } from "@/server/profile";
 import { weatherIn } from "@/server/sources/weather";
 import { today } from "@/server/today";
@@ -12,6 +13,7 @@ export default async function ConsolePage({ searchParams }: PageProps<"/">) {
   await requireOwner();
   const { protocole, message, naissance } = await searchParams;
   const profile = await getProfile();
+  syncHealthLater(profile, 20);
   // The weather may take its time: the console does not wait for it.
   const weather = weatherIn(profile.city).catch(() => null);
   const [view, protocol, brief] = await Promise.all([

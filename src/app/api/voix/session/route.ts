@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { owned } from "@/server/auth";
+import { syncHealthLater } from "@/server/google/health";
 import { createPass, openTicket, rememberAttempts } from "@/server/live";
 import { context, persona } from "@/server/persona";
 import { getProfile } from "@/server/profile";
@@ -34,6 +35,7 @@ export const POST = owned(async (request) => {
   }
   const system = `${persona(profile, "voix")}\n\n${await context(profile, { talk: sauf, resume: reprise })}`;
   const ticket = await openTicket({ system, profile });
+  syncHealthLater(profile, 20);
   after(() => digestPending(2).catch((e) => console.error("digest", e)));
   return Response.json({ ...ticket, kept });
 });

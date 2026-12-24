@@ -42,6 +42,7 @@ export function cleanProfile(change: Partial<Profile>, before: Profile): Profile
     },
     keepTalks: yes(change.keepTalks, before.keepTalks),
     learn: yes(change.learn, before.learn),
+    health: yes(change.health, before.health),
     bargeIn: yes(change.bargeIn, before.bargeIn),
     sounds: yes(change.sounds, before.sounds),
     warnBefore: [0, 5, 10, 15, 30, 60].includes(change.warnBefore as number) ? change.warnBefore! : before.warnBefore,

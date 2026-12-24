@@ -44,7 +44,7 @@ export function parseCalendar(text: string, id: string, name: string, from: Day,
       end: e,
       allDay,
       place: String(item.location ?? "").replace(/\s+/g, " ").trim(),
-      repeat: repeats ? "semaine" : "jamais",
+      repeat: repeats ? "autre" : "jamais",
       calendar: name,
     });
   };

@@ -1,4 +1,4 @@
-import type { AgendaEvent, Day, Local, Occurrence, Repeat } from "./types";
+import type { AgendaEvent, Cadence, Day, Local, Occurrence, Repeat } from "./types";
 
 // Calendar arithmetic on local strings, so nothing depends on the server's clock zone.
 
@@ -157,6 +157,17 @@ export function nextTime(at: Local, repeat: Repeat, after: Local): Local | null 
   return null;
 }
 
+/** The last day something fills. Ending at midnight does not touch the next day. */
+export function lastDay(o: { start: Local; end: Local | null }): Day {
+  const first = dayOf(o.start);
+  const last = o.end ? dayOf(addMinutes(o.end, -1)) : first;
+  return last > first ? last : first;
+}
+export const covers = (o: { start: Local; end: Local | null }, day: Day) => dayOf(o.start) <= day && lastDay(o) >= day;
+
+/** Where an event comes from, when that says something: another calendar than the main one. */
+export const originOf = (o: Occurrence): string | null => (o.google?.main ? null : o.calendar);
+
 /** Every appearance of the events between two days, included, in order. */
 export function occurrences(events: (AgendaEvent & { id: string })[], from: Day, to: Day): Occurrence[] {
   const out: Occurrence[] = [];
@@ -172,8 +183,7 @@ export function occurrences(events: (AgendaEvent & { id: string })[], from: Day,
       calendar: null,
     };
     if (e.repeat === "jamais") {
-      const last = dayOf(e.end ?? e.start);
-      if (first <= to && last >= from) out.push({ ...base, start: e.start, end: e.end });
+      if (first <= to && lastDay(e) >= from) out.push({ ...base, start: e.start, end: e.end });
       continue;
     }
     for (let day = from; day <= to; day = addDays(day, 1)) {
@@ -188,13 +198,14 @@ export function occurrences(events: (AgendaEvent & { id: string })[], from: Day,
 export const sortOccurrences = (list: Occurrence[]) =>
   list.sort((a, b) => a.start.localeCompare(b.start) || Number(b.allDay) - Number(a.allDay) || a.title.localeCompare(b.title));
 
-export const REPEAT_WORDS: Record<Repeat, string> = {
+export const REPEAT_WORDS: Record<Cadence, string> = {
   jamais: "",
   jour: "tous les jours",
   ouvres: "du lundi au vendredi",
   semaine: "chaque semaine",
   mois: "chaque mois",
   an: "chaque année",
+  autre: "se répète",
 };
 
 export function daysWords(days: number[]): string {

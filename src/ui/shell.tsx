@@ -15,21 +15,27 @@ import { StateLine } from "./talk";
 // What surrounds every page: the way around, and everything that must stay in sight
 // wherever you are (a conversation, a timer, what the camera sees).
 
-const PLACES: { href: string; label: string; icon: IconName }[] = [
+interface Place {
+  href: string;
+  label: string;
+  icon: IconName;
+}
+const HEALTH: Place = { href: "/sante", label: "Santé", icon: "sante" };
+const PLACES: Place[] = [
   { href: "/journee", label: "Journée", icon: "journee" },
   { href: "/memoire", label: "Mémoire", icon: "memoire" },
   { href: "/protocoles", label: "Protocoles", icon: "protocoles" },
   { href: "/reglages", label: "Réglages", icon: "reglages" },
 ];
 
-export function Shell({ profile, children }: { profile: Profile; children: React.ReactNode }) {
+export function Shell({ profile, health, children }: { profile: Profile; health: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const awake = useEngine((s) => s.phase !== "veille");
   const home = path === "/";
   return (
     <div className="lg:pl-20">
       <EngineHost profile={profile} />
-      <Rail path={path} />
+      <Rail path={path} places={health ? [PLACES[0], HEALTH, ...PLACES.slice(1)] : PLACES} />
       {children}
       <Notice />
       <Timers />
@@ -42,14 +48,14 @@ export function Shell({ profile, children }: { profile: Profile; children: React
 
 const here = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
-function Rail({ path }: { path: string }) {
+function Rail({ path, places }: { path: string; places: Place[] }) {
   return (
     <nav aria-label="Navigation" className="fixed inset-y-0 left-0 z-20 hidden w-20 flex-col items-center border-r border-trait py-5 lg:flex">
       <Link href="/" aria-label="Console" aria-current={path === "/" ? "page" : undefined} className="grid size-12 place-items-center text-brume transition-colors hover:text-encre aria-[current]:text-glace">
         <Delta className="size-7" />
       </Link>
       <ul className="my-auto space-y-2">
-        {PLACES.map((p) => (
+        {places.map((p) => (
           <li key={p.href}>
             <Link
               href={p.href}
@@ -67,7 +73,7 @@ function Rail({ path }: { path: string }) {
 }
 
 function Dock({ path }: { path: string }) {
-  const link = (p: (typeof PLACES)[number]) => (
+  const link = (p: Place) => (
     <Link
       key={p.href}
       href={p.href}

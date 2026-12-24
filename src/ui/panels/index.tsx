@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useOptimistic, useState } from "react";
-import { addDays, clock, dayOf, hourOf, longDay, nearDay } from "@/core/time";
+import { addDays, clock, covers, dayOf, hourOf, longDay, nearDay } from "@/core/time";
 import type { Panel, Weather } from "@/core/types";
 import { changeItem } from "@/server/actions/agenda";
 import { saveNote } from "@/server/actions/memory";
@@ -15,6 +15,7 @@ import { IconButton, useAct } from "../kit";
 const waiting = () => <p className="animate-pouls text-sm text-brume">Je prépare l&apos;affichage.</p>;
 const Markdown = dynamic(() => import("./markdown"), { loading: waiting });
 const Plot = dynamic(() => import("./plot"), { loading: waiting });
+const Health = dynamic(() => import("./health"), { loading: waiting });
 
 type Body<K extends Panel["kind"]> = Extract<Panel, { kind: K }>;
 
@@ -39,6 +40,8 @@ function Content({ panel, today }: { panel: Panel; today: string }) {
       return <Markdown text={panel.markdown} />;
     case "courbe":
       return <Plot functions={panel.functions} min={panel.min} max={panel.max} />;
+    case "sante":
+      return <Health panel={panel} />;
     case "agenda":
       return <Agenda panel={panel} today={today} />;
     case "liste":
@@ -121,7 +124,7 @@ function Keep({ panel }: { panel: Body<"tableau"> }) {
 function Agenda({ panel, today }: { panel: Body<"agenda">; today: string }) {
   const days: string[] = [];
   for (let d = panel.from; d <= panel.to; d = addDays(d, 1)) {
-    const busy = panel.items.some((o) => dayOf(o.start) <= d && dayOf(o.end ?? o.start) >= d) || panel.reminders.some((r) => dayOf(r.at) === d);
+    const busy = panel.items.some((o) => covers(o, d)) || panel.reminders.some((r) => dayOf(r.at) === d);
     if (busy) days.push(d);
   }
   if (!days.length) return <p className="text-brume">Rien de prévu.</p>;
@@ -132,7 +135,7 @@ function Agenda({ panel, today }: { panel: Body<"agenda">; today: string }) {
           {panel.from !== panel.to && <h4 className="mb-1 text-sm text-brume first-letter:uppercase">{nearDay(d, today)}</h4>}
           <ul className="space-y-1.5">
             {panel.items
-              .filter((o) => dayOf(o.start) <= d && dayOf(o.end ?? o.start) >= d)
+              .filter((o) => covers(o, d))
               .map((o, i) => (
                 <li key={i} className="grid grid-cols-[4.25rem_1fr] items-baseline gap-2">
                   <span className="releve text-brume">{o.allDay ? "journée" : clock(hourOf(o.start))}</span>

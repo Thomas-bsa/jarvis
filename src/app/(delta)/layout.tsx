@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/server/auth";
 import { databaseMissing } from "@/server/db";
+import { getLink, has } from "@/server/google/link";
 import { getProfile } from "@/server/profile";
 import { Shell } from "@/ui/shell";
 
@@ -11,5 +12,11 @@ export default async function DeltaLayout({ children }: { children: React.ReactN
   await requireOwner();
   const profile = await getProfile();
   if (!profile.born) redirect("/naissance");
-  return <Shell profile={profile}>{children}</Shell>;
+  // In the bar as soon as Google Health is linked.
+  const health = has(await getLink(), "sante");
+  return (
+    <Shell profile={profile} health={health}>
+      {children}
+    </Shell>
+  );
 }

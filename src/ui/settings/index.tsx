@@ -1,9 +1,11 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import type { Ending } from "@/core/linking";
 import type { Profile } from "@/core/types";
 import { changeProfile } from "@/server/actions/settings";
+import type { GoogleState } from "@/server/google/state";
 import { canListenForName } from "@/voice/eveil";
 import { engine, useEngine } from "../engine";
 import { Choice, Field, Switch } from "../kit";
@@ -12,6 +14,7 @@ import { Page, Section } from "../page";
 import { Access, type OpenDevice } from "./access";
 import { Alerts, type ClockState } from "./alerts";
 import { Calendars, type LinkedCalendar } from "./calendars";
+import { Google } from "./google";
 import { Installation } from "./installation";
 import { Privacy } from "./privacy";
 import { SelfTest } from "./selftest";
@@ -20,6 +23,8 @@ import { VoiceChoice } from "./voice-choice";
 export interface SettingsPageProps {
   profile: Profile;
   calendars: LinkedCalendar[];
+  google: GoogleState;
+  ending: Ending | null;
   clock: ClockState;
   trial: boolean;
   devices: OpenDevice[];
@@ -32,16 +37,22 @@ const PLACES: [string, string][] = [
   ["caractere", "Caractère"],
   ["conversation", "Conversation"],
   ["rappels", "Rappels"],
-  ["agendas", "Agendas reliés"],
+  ["google", "Google"],
+  ["agendas", "Autres agendas"],
   ["donnees", "Données"],
   ["acces", "Accès"],
   ["diagnostic", "Diagnostic"],
 ];
 
 /** Every change is kept at once: there is no "save" button to forget. */
-export function SettingsPage({ profile, calendars, clock, trial, devices, minCode }: SettingsPageProps) {
+export function SettingsPage({ profile, calendars, google, ending, clock, trial, devices, minCode }: SettingsPageProps) {
   const [p, show] = useOptimistic(profile, (x: Profile, c: Partial<Profile>) => ({ ...x, ...c }));
   const [, start] = useTransition();
+  // Some parts only appear in the browser: a link to a part further down would otherwise miss it.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const change = (c: Partial<Profile>) =>
     start(async () => {
       show(c);
@@ -125,6 +136,7 @@ export function SettingsPage({ profile, calendars, clock, trial, devices, minCod
           </Section>
 
           <Alerts clock={clock} trial={trial} warnBefore={p.warnBefore} onWarn={(warnBefore) => change({ warnBefore })} />
+          <Google google={google} ending={ending} trial={trial} speaks={p.health} onSpeaks={(health) => change({ health })} />
           <Calendars calendars={calendars} />
           <Privacy profile={p} onChange={change} />
           <Access devices={devices} minCode={minCode} />

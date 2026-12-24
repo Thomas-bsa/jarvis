@@ -2,6 +2,8 @@
 // strings ("2026-12-24T08:30"), read in the owner's time zone: a weekly 8:00
 // stays at 8:00 all year, whatever happens to the clocks.
 
+import type { HealthDays, Topic } from "./health";
+
 export type Day = string; // "YYYY-MM-DD"
 export type Local = string; // "YYYY-MM-DDTHH:MM"
 
@@ -40,6 +42,8 @@ export interface Profile {
   keepTalks: boolean;
   /** Learn lasting facts from conversations. */
   learn: boolean;
+  /** May Delta speak of what Google Health measured? */
+  health: boolean;
   /** Can the owner cut Delta off by speaking? Off = better on noisy speakers. */
   bargeIn: boolean;
   sounds: boolean;
@@ -64,6 +68,9 @@ export interface AgendaEvent {
   except: Day[];
 }
 
+/** "autre": a series whose rule was set elsewhere, and that Delta leaves as it is. */
+export type Cadence = Repeat | "autre";
+
 /** One dated appearance of an event, from Delta's agenda or a linked calendar. */
 export interface Occurrence {
   id: string;
@@ -72,9 +79,33 @@ export interface Occurrence {
   end: Local | null;
   allDay: boolean;
   place: string;
-  repeat: Repeat;
+  repeat: Cadence;
   /** Name of the linked calendar, or null for Delta's own agenda. */
   calendar: string | null;
+  /** Only for Google Agenda: where to find it, to change it. */
+  google?: GoogleRef;
+}
+
+export interface GoogleRef {
+  calendar: string;
+  event: string;
+  /** The series this day belongs to. */
+  series: string | null;
+  /** Can it be changed from here? An invitation, for example, cannot. */
+  editable: boolean;
+  /** In the account's own calendar: its name goes without saying. */
+  main: boolean;
+}
+
+/** An event as a form shows it. */
+export interface EventDraft {
+  title: string;
+  start: Local;
+  end: Local | null;
+  allDay: boolean;
+  place: string;
+  notes: string;
+  repeat: Cadence;
 }
 
 export interface Reminder {
@@ -206,6 +237,7 @@ export type PanelBody =
   | { kind: "actualites"; items: NewsItem[] }
   | { kind: "fiche"; text: string; image: string | null; url: string }
   | { kind: "courbe"; functions: string[]; min: number; max: number }
+  | { kind: "sante"; topic: Topic; from: Day; to: Day; today: Day; days: HealthDays }
   | { kind: "lien"; label: string; url: string; detail: string }
   | { kind: "photo"; src: string };
 

@@ -14,6 +14,8 @@ const PARTS: [string, string][] = [
   ["direct", "Conversation en direct"],
   ["horloge", "Horloge"],
   ["notifications", "Notifications"],
+  ["agenda", "Google Agenda"],
+  ["sante", "Google Health"],
 ];
 
 interface Result {

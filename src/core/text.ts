@@ -50,6 +50,25 @@ export function clip(s: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", laquo: "«", raquo: "»", hellip: "…", rsquo: "’", eacute: "é", egrave: "è", agrave: "à" };
+export const entities = (s: string) =>
+  s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (all, dec, hex, name) =>
+    dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : (ENTITIES[name] ?? all)
+  );
+
+/** Readable lines out of a little HTML, as in the notes of Google Agenda. */
+export const plain = (html: string) =>
+  entities(
+    html
+      .replace(/<br\s*\/?>|<\/(?:p|div|li|ul|ol|h\d)>/gi, "\n")
+      .replace(/<li\b[^>]*>/gi, "- ")
+      .replace(/<\/?[a-z][^>]*>/gi, "")
+  )
+    .replace(/[\u00a0 \t]+$/gm, "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
 /** Text as it should be said aloud: no Markdown, no links, no symbols. */
 export function speakable(markdown: string): string {
   return markdown

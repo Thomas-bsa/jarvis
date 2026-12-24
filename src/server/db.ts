@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { after } from "next/server";
 import postgres from "postgres";
+import type { HealthDays } from "@/core/health";
 import { fold } from "@/core/text";
 import type {
   AgendaEvent, Brief, Calendar, Connection, Fact, ListItem, Note, Profile, Protocol, Reminder, Talk,
@@ -27,6 +28,8 @@ export interface Kinds {
   protocol: Protocol;
   brief: Brief;
   connection: Connection;
+  /** One document a month, named after it. */
+  health: { days: HealthDays };
   device: { subscription: { endpoint: string; keys: { p256dh: string; auth: string } }; label: string };
   mark: Record<string, never>;
   state: Record<string, unknown>;
@@ -41,6 +44,8 @@ interface Options {
   limit?: number;
   /** Heavy fields to leave behind. */
   omit?: string[];
+  /** Only these documents. */
+  ids?: string[];
 }
 interface Row {
   kind: string;
@@ -187,7 +192,7 @@ const pg: Backend = {
       const data = (o.omit ?? []).reduce((acc, key) => s`${acc} - ${key}::text`, s`data`);
       const order = o.newest ? s`created desc, id` : s`created, id`;
       const rows = await s`select kind, id, created, ${data} as data from public.delta_docs
-        where kind in ${s(kinds)} order by ${order} ${o.limit ? s`limit ${o.limit}` : s``}`;
+        where kind in ${s(kinds)} ${o.ids ? (o.ids.length ? s`and id in ${s(o.ids)}` : s`and false`) : s``} order by ${order} ${o.limit ? s`limit ${o.limit}` : s``}`;
       return rows.map(row);
     }),
   get: (kind, id) =>
@@ -284,7 +289,9 @@ const file: Backend = {
   rows: (kinds, o) =>
     onFile((d) => {
       const rows = kinds.flatMap((kind) =>
-        Object.entries(d[kind] ?? {}).map(([id, x]) => ({ kind, id, created: x.created, data: without(x.data, o.omit) }))
+        Object.entries(d[kind] ?? {})
+          .filter(([id]) => !o.ids || o.ids.includes(id))
+          .map(([id, x]) => ({ kind, id, created: x.created, data: without(x.data, o.omit) }))
       );
       rows.sort((a, b) => (o.newest ? b.created.localeCompare(a.created) : a.created.localeCompare(b.created)));
       return o.limit ? rows.slice(0, o.limit) : rows;

@@ -3,12 +3,13 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { clip } from "@/core/text";
 import { addDays, addMinutes, clock, dayOf, duration, hourOf, minutesBetween, nextTime, now, toDate, weekday } from "@/core/time";
 import type { Profile } from "@/core/types";
+import { agendaBetween } from "./agenda";
 import { databaseVariable, db, sql, type Doc } from "./db";
+import { syncHealth } from "./google/health";
 import { getProfile } from "./profile";
 import { notify } from "./push";
 import { converse } from "./relay";
 import { digestPending } from "./talks";
-import { agendaBetween } from "./tools/agenda";
 
 // Delta's sense of time. Something outside knocks every minute (Supabase, or any free
 // clock service); Delta then rings reminders, warns of appointments and runs protocols.
@@ -19,6 +20,7 @@ export interface Report {
   warnings: number;
   protocols: number;
   digests: number;
+  health: number;
 }
 
 /** How late a protocol may still run when the clock was stopped. */
@@ -28,7 +30,7 @@ export async function tick(): Promise<Report> {
   const profile = await getProfile();
   const current = now(profile.city.tz);
   await touch({ last: new Date().toISOString() });
-  const report: Report = { reminders: 0, warnings: 0, protocols: 0, digests: 0 };
+  const report: Report = { reminders: 0, warnings: 0, protocols: 0, digests: 0, health: 0 };
   const attempt = async (key: keyof Report, work: () => Promise<number>) => {
     report[key] = await work().catch((e) => {
       console.error("horloge", key, e);
@@ -37,6 +39,8 @@ export async function tick(): Promise<Report> {
   };
   await attempt("reminders", () => ringReminders(current));
   await attempt("warnings", () => warnAppointments(profile, current));
+  // Before the protocols: the morning message may speak of the night.
+  await attempt("health", () => readHealth(profile));
   await attempt("protocols", () => runProtocols(profile, current));
   await attempt("digests", () => digestPending(1));
   await tidy();
@@ -80,6 +84,15 @@ async function warnAppointments(profile: Profile, current: string): Promise<numb
     n++;
   }
   return n;
+}
+
+/** Once an hour, and never long enough to make a protocol late. */
+async function readHealth(profile: Profile): Promise<number> {
+  const begun = new Date().toISOString();
+  let timer: NodeJS.Timeout;
+  const late = new Promise<null>((ok) => (timer = setTimeout(() => ok(null), 20000)));
+  const state = await Promise.race([syncHealth(profile, 50), late]).finally(() => clearTimeout(timer));
+  return state?.last && state.last >= begun ? 1 : 0;
 }
 
 async function runProtocols(profile: Profile, current: string): Promise<number> {

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { REPEAT_WORDS, addDays, clock, dayOf, daysBetween, duration, hourOf, longDay, minutesBetween, nearDay, weekdayName } from "@/core/time";
+import { REPEAT_WORDS, addDays, clock, covers, dayOf, daysBetween, duration, hourOf, lastDay, longDay, minutesBetween, nearDay, originOf, weekdayName } from "@/core/time";
 import type { AgendaEvent, Day, Local, Occurrence, Repeat } from "@/core/types";
-import { EventForm, ReminderForm } from "./agenda-forms";
+import { EventForm, GoogleEvent, ReminderForm, type Places } from "./agenda-forms";
 import { Icon } from "./icons";
 import { Button, Sheet } from "./kit";
 import { Lists, type Entry } from "./lists";
@@ -27,13 +27,15 @@ export interface DayPageProps {
   events: Record<string, AgendaEvent>;
   entries: Entry[];
   silent: string[];
+  /** Set when Google Agenda is linked. */
+  places: Places | null;
+  /** What was measured that day, in one line. */
+  health: string;
 }
 
 type Open = { what: "event"; occurrence: Occurrence | null } | { what: "reminder"; reminder: Ring | null } | null;
 
-const covers = (o: Occurrence, day: Day) => dayOf(o.start) <= day && dayOf(o.end ?? o.start) >= day;
-
-export function DayPage({ now, day, monday, items, reminders, events, entries, silent }: DayPageProps) {
+export function DayPage({ now, day, monday, items, reminders, events, entries, silent, places, health }: DayPageProps) {
   const [open, setOpen] = useState<Open>(null);
   const today = dayOf(now);
   const near = Math.abs(daysBetween(today, day)) <= 2 && day >= addDays(today, -1);
@@ -56,6 +58,18 @@ export function DayPage({ now, day, monday, items, reminders, events, entries, s
     >
       <Week monday={monday} day={day} today={today} items={items} />
 
+      {health && (
+        <Link href="/sante" className="mt-4 flex min-h-11 items-center gap-3 rounded-xl border border-trait px-4 text-[0.9375rem] text-brume transition-colors hover:border-trait-fort hover:text-encre">
+          <Icon name="sante" className="size-5 text-glace" />
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-5 py-2">
+            {health.split(" · ").map((measure) => (
+              <span key={measure}>{measure}</span>
+            ))}
+          </span>
+          <Icon name="droite" className="size-4" />
+        </Link>
+      )}
+
       <div className="mt-8 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section aria-label="Agenda">
           <Timeline
@@ -75,10 +89,12 @@ export function DayPage({ now, day, monday, items, reminders, events, entries, s
 
       {open?.what === "event" && (
         <Sheet title={!open.occurrence ? "Nouvel événement" : open.occurrence.calendar ? open.occurrence.title : "Modifier l'événement"} onClose={close}>
-          {open.occurrence?.calendar ? (
+          {open.occurrence?.google ? (
+            <GoogleEvent google={open.occurrence.google} day={dayOf(open.occurrence.start)} onDone={close} />
+          ) : open.occurrence?.calendar ? (
             <Linked o={open.occurrence} today={today} />
           ) : (
-            <EventForm id={open.occurrence?.id ?? null} event={open.occurrence ? events[open.occurrence.id] : undefined} day={open.occurrence ? dayOf(open.occurrence.start) : day} now={now} onDone={close} />
+            <EventForm id={open.occurrence?.id ?? null} event={open.occurrence ? events[open.occurrence.id] : undefined} day={open.occurrence ? dayOf(open.occurrence.start) : day} now={now} places={places} onDone={close} />
           )}
         </Sheet>
       )}
@@ -189,8 +205,8 @@ function Timeline({ now, day, items, reminders, onEvent, onReminder }: {
               <button type="button" onClick={() => onEvent(o)} className="w-full rounded-lg bg-glace/8 px-4 py-2.5 text-left hover:bg-glace/14">
                 {o.title}
                 <span className="block text-[0.8125rem] text-brume">
-                  {o.end && dayOf(o.end) > dayOf(o.start) ? `du ${longDay(dayOf(o.start))} au ${longDay(dayOf(o.end))}` : "toute la journée"}
-                  {o.calendar && `, ${o.calendar}`}
+                  {lastDay(o) > dayOf(o.start) ? `du ${longDay(dayOf(o.start))} au ${longDay(lastDay(o))}` : "toute la journée"}
+                  {originOf(o) && `, ${originOf(o)}`}
                 </span>
               </button>
             </li>
@@ -216,7 +232,7 @@ function Row({ o, past, running, onOpen }: { o: Occurrence; past: boolean; runni
         <span className={`border-l-2 pl-3.5 ${running ? "border-glace" : "border-trait-fort group-hover:border-glace/70"}`}>
           <span className="block leading-snug font-medium">{o.title}</span>
           <span className="block text-sm text-brume">
-            {[o.place, o.end && duration(minutesBetween(o.start, o.end)), REPEAT_WORDS[o.repeat], o.calendar].filter(Boolean).join(", ") || " "}
+            {[o.place, o.end && duration(minutesBetween(o.start, o.end)), REPEAT_WORDS[o.repeat], originOf(o)].filter(Boolean).join(", ") || " "}
           </span>
         </span>
       </button>

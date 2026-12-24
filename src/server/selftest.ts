@@ -1,12 +1,16 @@
 import "server-only";
 import { UNREACHED, closeReason, wayAfter, wayInWords } from "@/core/lines";
 import { plural } from "@/core/text";
-import { ago, now, toLocal } from "@/core/time";
+import { healthInALine } from "@/core/health";
+import { addDays, ago, dayOf, now, toLocal } from "@/core/time";
 import type { Profile } from "@/core/types";
 import { readMessage, say } from "@/voice/wire";
 import { databaseVariable, db } from "./db";
 import { GeminiError, gemini, think } from "./gemini";
 import { clockRunning } from "./readiness";
+import { calendarList, isShown, readRange as readGoogle } from "./google/calendar";
+import { healthBetween, syncHealth } from "./google/health";
+import { GoogleError, getLink, has, type Wing } from "./google/link";
 import { clockInstalled } from "./horloge";
 import { openTicket, rememberAttempts } from "./live";
 import { speak } from "./speech";
@@ -14,7 +18,7 @@ import { digestPending, worthKeeping } from "./talks";
 
 // "Delta, are you all right?" Each part is tried for real, and says in plain words what is wrong.
 
-export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications"] as const;
+export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "agenda", "sante"] as const;
 export type Step = (typeof STEPS)[number];
 export interface Check {
   ok: boolean;
@@ -55,14 +59,37 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
           ? { ok: true, say: "L'horloge bat : rappels et protocoles partiront à l'heure" }
           : { ok: false, say: installed ? "Installée, mais elle n'a pas encore frappé (attends une minute ou deux)" : "Pas encore activée : les rappels ne sonneront pas" };
       }
+      case "agenda":
+      case "sante":
+        return await tryGoogle(step, profile);
       case "notifications": {
         const n = (await db.all("device")).length;
         return { ok: n > 0, say: n ? `${n} appareil${n > 1 ? "s" : ""} averti${n > 1 ? "s" : ""}` : "Aucun appareil ne reçoit les notifications" };
       }
     }
   } catch (e) {
+    if (e instanceof GoogleError) return { ok: false, say: e.message };
     return { ok: false, say: e instanceof GeminiError ? `${e.message}${e.detail && e.trouble !== "quota" ? ` (${e.detail.slice(0, 160)})` : ""}` : (e as Error).message };
   }
+}
+
+/** Google is asked for real: an authorisation may look fine and be worth nothing. */
+async function tryGoogle(wing: Wing, profile: Profile): Promise<Check> {
+  const link = await getLink();
+  if (link.cut) return { ok: false, say: `${link.cut} Relie ton compte de nouveau (Réglages, Google)` };
+  if (!has(link, wing)) return { ok: true, say: "Pas relié. C'est facultatif : Réglages, Google" };
+  const start = Date.now();
+  if (wing === "agenda") {
+    const list = await calendarList(link);
+    const day = dayOf(now(profile.city.tz));
+    const { items, silent } = await readGoogle(link, day, addDays(day, 6), profile.city.tz);
+    if (silent.length) return { ok: false, say: `Illisible pour le moment : ${silent.join(", ")}` };
+    return { ok: true, say: `${plural(list.filter((c) => isShown(c, link)).length, "agenda lu", "agendas lus")} en ${Date.now() - start} ms, ${plural(items.length, "rendez-vous", "rendez-vous")} d'ici une semaine` };
+  }
+  const state = await syncHealth(profile);
+  if (state.trouble) return { ok: false, say: state.trouble };
+  const said = healthInALine(await healthBetween(addDays(dayOf(now(profile.city.tz)), -1), dayOf(now(profile.city.tz))), dayOf(now(profile.city.tz)));
+  return { ok: true, say: `Lu en ${Date.now() - start} ms${said ? ` : ${said}` : ", aucune mesure aujourd'hui"}` };
 }
 
 /** What Delta remembers, and whether it still manages to sum up its conversations. */

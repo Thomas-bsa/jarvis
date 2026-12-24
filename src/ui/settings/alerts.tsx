@@ -6,6 +6,7 @@ import { startClock, stopClock } from "@/server/actions/automation";
 import { Button, Field, Problem, Remove, useAct } from "../kit";
 import { Section } from "../page";
 import { ringHere, ringing, silenceHere, type Ringing } from "./device";
+import { Copy, Light } from "./parts";
 
 export interface ClockState {
   running: boolean;
@@ -50,16 +51,6 @@ export function Alerts({ clock, trial, warnBefore, onWarn }: AlertsProps) {
         </Field>
       </div>
     </Section>
-  );
-}
-
-/** A small light: on, off, or waiting for something. */
-function Light({ on, children }: { on: boolean; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-2 text-sm">
-      <span className={`size-2 rounded-full ${on ? "bg-sauge" : "border border-brume"}`} />
-      {children}
-    </span>
   );
 }
 
@@ -164,28 +155,8 @@ function Clock({ clock }: { clock: ClockState }) {
       <details className="mt-2 text-[0.9375rem]" open={!clock.builtIn || Boolean(error)}>
         <summary className="w-fit text-brume hover:text-encre">Autre moyen : un service gratuit comme cron-job.org</summary>
         <p className="mt-2 max-w-prose text-brume">Crée une tâche qui ouvre cette adresse toutes les cinq minutes. Garde-la pour toi : elle contient une clé.</p>
-        <Copy text={clock.address} />
+        <Copy label="Adresse à appeler" text={clock.address} />
       </details>
-    </div>
-  );
-}
-
-function Copy({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <div className="mt-2 flex items-center gap-2">
-      <input readOnly value={text} onFocus={(e) => e.target.select()} aria-label="Adresse à appeler" className="champ font-mono !text-[0.8125rem]" />
-      <Button
-        icon={done ? "coche" : "copier"}
-        onClick={() => {
-          void navigator.clipboard.writeText(text).then(() => {
-            setDone(true);
-            setTimeout(() => setDone(false), 2000);
-          });
-        }}
-      >
-        {done ? "Copiée" : "Copier"}
-      </Button>
     </div>
   );
 }

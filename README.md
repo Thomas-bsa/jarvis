@@ -10,9 +10,11 @@ Delta est une application web qui s'installe comme une vraie application, sur t�
 
 **Voir.** Caméra, écran partagé ou photo : « Qu'est-ce que c'est ? », « Corrige cet exercice ».
 
-**Agir.** Agenda (le sien, plus tes agendas Google, Apple ou Outlook reliés en lecture), rappels, listes, notes, minuteurs, météo, actualités, encyclopédie, courbes et calculs, réflexion longue pour les exercices et les textes, et connexions vers la maison ou d'autres services (Home Assistant, IFTTT, Make, ntfy…).
+**Agir.** Agenda (Google Agenda dans les deux sens, plus tes agendas Apple ou Outlook en lecture), rappels, listes, notes, minuteurs, météo, actualités, encyclopédie, courbes et calculs, réflexion longue pour les exercices et les textes, et connexions vers la maison ou d'autres services (Home Assistant, IFTTT, Make, ntfy…).
 
-**Se souvenir.** Les faits durables, les notes et le résumé des conversations. Tout se relit, se corrige et s'efface dans la page Mémoire.
+**Se souvenir.** Chaque conversation reprend là où la précédente s'est arrêtée. Delta garde les faits durables, les notes et le texte des échanges, et va y chercher ce que tu as dit, même il y a des mois. Tout se relit, se corrige et s'efface dans la page Mémoire.
+
+**Suivre ta santé.** Sommeil, pas, cœur, sport et poids, lus dans Google Health : une page avec les courbes, et Delta en parle quand tu le demandes. Il compare et raconte, il ne remplace pas un médecin.
 
 **Prendre les devants.** Des protocoles lancés à la voix ou à heure fixe (« Matin », « Soir », les tiens), un message prêt à écouter au réveil, des notifications pour les rappels et avant les rendez-vous.
 
@@ -37,6 +39,20 @@ L'appareil parle directement à Gemini avec un laissez-passer d'une heure : la v
 
 La table nécessaire, `delta_docs`, se crée toute seule.
 
+### Relier Google Agenda et Google Health
+
+Google exige que chaque application ait son propre projet. Celui de Delta t'appartient, il est gratuit, et rien ne passe par un autre service. La partie Google des réglages guide pas à pas, avec les valeurs à copier et les bonnes pages à ouvrir :
+
+1. Créer un projet sur Google Cloud.
+2. Y activer Google Calendar API et Google Health API.
+3. Présenter l'application : son nom, ton adresse, audience « Externe ».
+4. Remplir sa carte de visite avec les trois valeurs affichées par Delta, sans logo.
+5. La publier. Sans cette étape, Google retire l'autorisation tous les sept jours.
+6. Créer un client « Application Web » avec l'adresse de retour affichée par Delta.
+7. Donner l'identifiant et le code secret à Delta. Google ne montre le code secret qu'une fois.
+
+Il reste à relier le compte. Google prévient que l'application n'est pas validée, ce qui est normal pour une application personnelle : « Paramètres avancés », puis « Accéder à Delta ». Pour la santé, le compte doit déjà servir dans l'application Google Health. Les comptes inscrits au programme Protection Avancée de Google ne peuvent pas relier une application personnelle.
+
 **Si un déploiement échoue aussitôt, sans journal de compilation**, la base Supabase est sans doute en pause : l'offre gratuite s'arrête après une semaine sans activité, et Vercel refuse alors de déployer. Ouvrir le projet sur [supabase.com](https://supabase.com/dashboard), le réveiller (« Resume project »), attendre l'état « Healthy », puis redéployer. L'horloge de Delta, une fois démarrée, interroge la base assez souvent pour que cela n'arrive plus.
 
 ### Variables
@@ -52,6 +68,7 @@ La table nécessaire, `delta_docs`, se crée toute seule.
 - Tout ce que Delta sait est dans ta base Supabase. L'accès demande le code ; après huit erreurs, la porte se ferme un quart d'heure.
 - Le son n'est jamais enregistré. On peut aussi désactiver la conservation du texte et l'apprentissage.
 - Pour comprendre et parler, Delta envoie la voix, les textes et les images à Google. **Avec une clé gratuite, Google peut les relire et s'en servir pour améliorer ses produits.** Avec une clé payante, non. Mieux vaut ne pas confier de secrets à une clé gratuite.
+- Google Agenda et Google Health ne sont lus qu'avec ton accord, et les mesures sont copiées dans ta base. Réglages, Google permet d'empêcher Delta de parler de ta santé, d'effacer ces mesures ou de débrancher le compte, ce qui rend l'autorisation à Google.
 - Réglages, Données : tout télécharger, ou tout effacer.
 
 ## Développer
@@ -59,7 +76,7 @@ La table nécessaire, `delta_docs`, se crée toute seule.
 ```bash
 npm install
 GEMINI_API_KEY=… npm run dev   # http://localhost:3000
-npm test                       # dates, calculs, agendas, texte, choix des modèles vocaux
+npm test                       # dates, calculs, agendas, santé, mémoire, texte, choix des modèles vocaux
 npm run typecheck && npm run lint
 ```
 
@@ -67,8 +84,8 @@ Sans base de données, tout va dans le fichier `.data/delta.json`.
 
 | Dossier | Contenu |
 | --- | --- |
-| `src/core` | Règles pures : dates, calculs, soleil, texte, voix et modèles vocaux |
-| `src/server` | Base, accès, personnalité, outils, horloge, notifications |
+| `src/core` | Règles pures : dates, calculs, soleil, texte, santé, voix et modèles vocaux |
+| `src/server` | Base, accès, personnalité, mémoire, outils, Google, horloge, notifications |
 | `src/voice` | Le moteur de conversation, côté appareil : micro, haut-parleur, lignes directe et relais |
 | `src/ui` | La console, les pages et l'hologramme (WebGL) |
 | `src/app` | Pages et adresses |

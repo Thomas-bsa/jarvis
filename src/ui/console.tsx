@@ -117,7 +117,12 @@ function TopBar({ weather, ready }: { weather: ConsoleProps["weather"]; ready: T
       <Suspense fallback={<span />}>
         <WeatherChip weather={weather} />
       </Suspense>
-      {awake ? <Telemetry /> : !ready.ringing && ready.key ? (
+      {awake ? <Telemetry /> : !ready.google ? (
+        <Link href="/reglages#google" className="flex min-h-10 items-center gap-1.5 text-sm text-ambre hover:text-encre">
+          <Icon name="prise" className="size-4" />
+          Relier Google de nouveau
+        </Link>
+      ) : !ready.ringing && ready.key ? (
         <Link href="/reglages#rappels" className="flex min-h-10 items-center gap-1.5 text-sm text-brume hover:text-encre">
           <Icon name="cloche" className="size-4" />
           Activer les rappels
@@ -245,7 +250,7 @@ function Welcome({ today, start }: { today: Today; start: ConsoleProps["start"] 
 
 function Suggestions({ list }: { list: Suggestion[] }) {
   return (
-    <ul className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:justify-center">
+    <ul className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:justify-center-safe">
       {list.map((s) => (
         <li key={s.resume ?? s.label} className="shrink-0">
           <button type="button" onClick={() => void engine.wake({ say: s.say, resume: s.resume, hidden: Boolean(s.resume) })} className="min-h-9 rounded-full border border-trait px-3.5 text-sm text-brume transition-colors hover:border-trait-fort hover:text-encre">
@@ -362,6 +367,18 @@ function DayColumn({ today, now }: { today: Today; now: string }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {today.health && (
+        <section>
+          <h2 className="text-sm text-brume">Santé</h2>
+          <Link href="/sante" className="mt-1.5 block text-[0.9375rem] leading-relaxed hover:text-glace">
+            {today.health.split(" · ").map((x) => (
+              <span key={x} className="block first-letter:uppercase">
+                {x}
+              </span>
+            ))}
+          </Link>
         </section>
       )}
       {today.silent.length > 0 && <p className="text-[0.8125rem] text-brume">Agenda injoignable : {today.silent.join(", ")}.</p>}

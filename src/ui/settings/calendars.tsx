@@ -9,6 +9,8 @@ export interface LinkedCalendar {
   id: string;
   name: string;
   host: string;
+  /** Google already gives this calendar: its copy is left aside. */
+  twin: boolean;
 }
 
 export function Calendars({ calendars }: { calendars: LinkedCalendar[] }) {
@@ -16,7 +18,7 @@ export function Calendars({ calendars }: { calendars: LinkedCalendar[] }) {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   return (
-    <Section id="agendas" title="Agendas reliés" note="Delta lit tes agendas Google, Apple, Outlook, ou tout autre au format iCal, sans jamais les modifier.">
+    <Section id="agendas" title="Autres agendas" note="Delta lit aussi tes agendas Apple, Outlook, ou tout autre au format iCal, sans jamais les modifier. Pour Google Agenda, préfère la liaison ci-dessus : elle va dans les deux sens.">
       {calendars.length > 0 && (
         <ul className="mb-5 divide-y divide-trait border-y border-trait">
           {calendars.map((c) => (
@@ -68,7 +70,7 @@ function Linked({ c }: { c: LinkedCalendar }) {
     <li className="flex items-center justify-between gap-3 py-2">
       <span className="min-w-0">
         {c.name}
-        <span className="block truncate text-[0.8125rem] text-brume">{error ?? c.host}</span>
+        <span className="block truncate text-[0.8125rem] text-brume">{error ?? (c.twin ? "Déjà lu par Google : tu peux retirer cette copie" : c.host)}</span>
       </span>
       <Remove small label={`Retirer l'agenda ${c.name}`} busy={busy} onConfirm={() => run(() => deleteCalendar(c.id))} />
     </li>
