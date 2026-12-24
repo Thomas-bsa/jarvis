@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { after } from "next/server";
 import postgres from "postgres";
+import { fold } from "@/core/text";
 import type {
   AgendaEvent, Brief, Calendar, Connection, Fact, ListItem, Note, Profile, Protocol, Reminder, Talk,
 } from "@/core/types";
@@ -51,6 +52,8 @@ interface Row {
 interface Backend {
   rows(kinds: string[], o: Options): Promise<Row[]>;
   get(kind: string, id: string): Promise<Row | null>;
+  /** Documents holding at least one of these word stems (plain letters and digits), best first. */
+  search(kind: string, stems: string[], limit: number): Promise<Row[]>;
   put(kind: string, id: string, data: object): Promise<void>;
   patch(kind: string, id: string, data: object): Promise<Row | null>;
   claim(kind: string, id: string, data: object): Promise<boolean>;
@@ -174,6 +177,10 @@ async function createTable(s: postgres.Sql) {
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 const row = (r: postgres.Row): Row => ({ kind: r.kind, id: r.id, created: iso(r.created), data: r.data });
 
+/** Accents fall, in the database as in fold(). */
+const ACCENTED = "àáâäãåçèéêëìíîïñòóôöõùúûüýÿÀÁÂÄÃÅÇÈÉÊËÌÍÎÏÑÒÓÔÖÕÙÚÛÜÝ";
+const PLAIN = "aaaaaaceeeeiiiinooooouuuuyyaaaaaaceeeeiiiinooooouuuuy";
+
 const pg: Backend = {
   rows: (kinds, o) =>
     query(async (s) => {
@@ -187,6 +194,18 @@ const pg: Backend = {
     query(async (s) => {
       const [r] = await s`select kind, id, created, data from public.delta_docs where kind = ${kind} and id = ${id}`;
       return r ? row(r) : null;
+    }),
+  search: (kind, stems, limit) =>
+    query(async (s) => {
+      if (!stems.length) return [];
+      const hits = stems.reduce((sum, w) => s`${sum} + (words like ${`%${w}%`})::int`, s`0`);
+      const rows = await s`select kind, id, created, data from (
+          select kind, id, created, data, ${hits} as hits from (
+            select *, replace(replace(translate(lower(data::text), ${ACCENTED}, ${PLAIN}), 'œ', 'oe'), 'Œ', 'oe') as words
+            from public.delta_docs where kind = ${kind}
+          ) plain
+        ) counted where hits > 0 order by hits desc, created desc limit ${limit}`;
+      return rows.map(row);
     }),
   put: (kind, id, data) =>
     query(async (s) => {
@@ -258,6 +277,9 @@ function onFile<T>(work: (d: FileData) => T, write: boolean): Promise<T> {
 const without = (data: Record<string, unknown>, omit?: string[]) =>
   omit?.length ? Object.fromEntries(Object.entries(data).filter(([k]) => !omit.includes(k))) : data;
 
+const spoken = (v: unknown): string =>
+  typeof v === "string" ? v : Array.isArray(v) ? v.map(spoken).join(" ") : v && typeof v === "object" ? Object.values(v).map(spoken).join(" ") : "";
+
 const file: Backend = {
   rows: (kinds, o) =>
     onFile((d) => {
@@ -271,6 +293,18 @@ const file: Backend = {
     onFile((d) => {
       const x = d[kind]?.[id];
       return x ? { kind, id, created: x.created, data: x.data } : null;
+    }, false),
+  search: (kind, stems, limit) =>
+    onFile((d) => {
+      const rows = Object.entries(d[kind] ?? {}).map(([id, x]) => {
+        const words = fold(spoken(x.data));
+        return { hits: stems.filter((w) => words.includes(w)).length, row: { kind, id, created: x.created, data: x.data } };
+      });
+      return rows
+        .filter((x) => x.hits)
+        .sort((a, b) => b.hits - a.hits || b.row.created.localeCompare(a.row.created))
+        .slice(0, limit)
+        .map((x) => x.row);
     }, false),
   put: (kind, id, data) =>
     onFile((d) => {
@@ -331,6 +365,10 @@ export const db = {
   async get<K extends Kind>(kind: K, id: string): Promise<Doc<K> | null> {
     const r = await backend().get(kind, id);
     return r ? doc<K>(r) : null;
+  },
+  /** Documents holding at least one of these word stems (see stems()), best first. */
+  async search<K extends Kind>(kind: K, stems: string[], limit: number): Promise<Doc<K>[]> {
+    return (await backend().search(kind, stems, limit)).map(doc<K>);
   },
   async add<K extends Kind>(kind: K, data: Kinds[K]): Promise<string> {
     const id = newId();

@@ -82,6 +82,14 @@ export function nearDay(day: Day, today: Day): string {
   return longDay(day, today);
 }
 
+/** "il y a 3 minutes", "hier à 18 h 05": when something was said. */
+export function ago(then: Local, current: Local): string {
+  const m = minutesBetween(then, current);
+  if (m < 2) return "à l'instant";
+  if (m < 60) return `il y a ${m} minutes`;
+  return `${nearDay(dayOf(then), dayOf(current))} à ${clock(hourOf(then))}`;
+}
+
 /** "8 h", "17 h 30": how a French speaker writes a time. */
 export function clock(hm: string): string {
   const [h, m] = hm.split(":").map(Number);

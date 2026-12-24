@@ -61,8 +61,9 @@ function attempt(model: string, { system, profile }: Session, { search = false, 
       tools,
       inputAudioTranscription: full ? { languageCodes: ["fr-FR"], customVocabulary: ["Delta"] } : {},
       outputAudioTranscription: {},
-      // Old parts of a long talk fade out: no time limit, and the free quota lasts.
-      contextWindowCompression: full ? { triggerTokens: "26000", slidingWindow: { targetTokens: "12000" } } : { slidingWindow: {} },
+      // Old parts of a long talk fade out: no time limit, and the free quota lasts. What fades
+      // here is written down as it goes, and found again with memoire_chercher.
+      contextWindowCompression: full ? { triggerTokens: "42000", slidingWindow: { targetTokens: "22000" } } : { slidingWindow: {} },
       sessionResumption: {},
     },
   };

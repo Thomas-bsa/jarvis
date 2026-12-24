@@ -6,7 +6,8 @@ import { Button } from "../kit";
 import { Section } from "../page";
 
 const PARTS: [string, string][] = [
-  ["base", "Mémoire"],
+  ["base", "Base de données"],
+  ["memoire", "Mémoire"],
   ["cle", "Clé Gemini"],
   ["pensee", "Réflexion"],
   ["voix", "Voix de lecture"],

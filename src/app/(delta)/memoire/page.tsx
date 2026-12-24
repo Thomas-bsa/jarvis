@@ -35,7 +35,7 @@ export default async function Memoire({ searchParams }: PageProps<"/memoire">) {
       learns={profile.learn}
       keeps={profile.keepTalks}
       counts={{ faits: fact.length, notes: note.length, conversations: talk.length }}
-      facts={view === "faits" ? fact.filter((f) => has(f.text)).reverse().map((f) => ({ id: f.id, text: f.text, from: f.from, at: local(f.created) })) : []}
+      facts={view === "faits" ? fact.filter((f) => has(f.text)).reverse().map((f) => ({ id: f.id, text: f.text, from: f.from, was: f.was, at: local(f.created) })) : []}
       notes={view === "notes" ? note.filter((n) => has(n.title, n.body)).reverse().map((n) => ({ id: n.id, title: n.title, body: n.body, at: local(n.created) })) : []}
       talks={
         view === "conversations"

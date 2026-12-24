@@ -1,6 +1,7 @@
 import { UNREACHED } from "@/core/lines";
 import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { AudioDesk, readWav, type Slice } from "./audio";
+import { Notebook } from "./carnet";
 import { DirectLine } from "./direct";
 import { NameWatch, canListenForName } from "./eveil";
 import { Eyes, readPhoto, type Facing, type Sight } from "./eyes";
@@ -56,6 +57,8 @@ export interface WakeOptions {
   /** Written conversation: the microphone stays off. */
   quiet?: boolean;
   photo?: string;
+  /** An older conversation to take up again. */
+  resume?: string;
 }
 
 interface Setup {
@@ -104,6 +107,7 @@ export class Engine {
   private talk = { id: "", start: "" };
   private options: WakeOptions = {};
   private aside = new Set<string>();
+  private notebook = new Notebook();
   private spare: { at: number; ticket: Promise<LiveTicket> } | null = null;
 
   private early: Slice[] = [];
@@ -146,6 +150,8 @@ export class Engine {
     document.addEventListener("visibilitychange", () => this.visibility());
     window.addEventListener("pagehide", () => this.farewell());
     this.restoreTimers();
+    this.notebook.restore();
+    this.notebook.sendAll();
     if (canListenForName() && localStorage.getItem(HANDS_FREE_KEY) === "1") {
       this.store.set({ handsFree: true });
       this.watch.start();
@@ -167,22 +173,25 @@ export class Engine {
   /** Asks for the way in ahead of time, so that Delta answers faster when called. */
   prepare() {
     if (this.awake || (this.spare && Date.now() - this.spare.at < TICKET_LIFE)) return;
-    const ticket = post<LiveTicket>("/api/voix/session", {});
+    const ticket = this.askTicket();
     ticket.catch(() => {
       if (this.spare?.ticket === ticket) this.spare = null;
     });
     this.spare = { at: Date.now(), ticket };
   }
 
-  private takeTicket(): Promise<LiveTicket> {
-    this.prepareIfStale();
-    const { ticket } = this.spare!;
+  private takeTicket(resume?: string): Promise<LiveTicket> {
+    const { spare } = this;
     this.spare = null;
-    return ticket;
+    return !resume && spare && Date.now() - spare.at < TICKET_LIFE ? spare.ticket : this.askTicket(resume);
   }
-  private prepareIfStale() {
-    if (this.spare && Date.now() - this.spare.at < TICKET_LIFE) return;
-    this.spare = { at: Date.now(), ticket: post<LiveTicket>("/api/voix/session", {}) };
+
+  /** What was said a moment ago goes along: Delta must know of it before its first word. */
+  private askTicket(resume?: string): Promise<LiveTicket> {
+    const last = this.notebook.latest;
+    const ticket = post<LiveTicket>("/api/voix/session", { precedente: last, sauf: this.awake ? this.talk.id : null, reprise: resume ?? null });
+    if (last) void ticket.then((t) => t.kept && this.notebook.settle(last), () => {});
+    return ticket;
   }
 
   async wake(options: WakeOptions = {}): Promise<void> {
@@ -215,7 +224,7 @@ export class Engine {
     void this.keepScreenOn();
     this.beat = setInterval(() => this.pulse(), 250);
 
-    const ticket = this.takeTicket();
+    const ticket = this.takeTicket(options.resume);
     ticket.catch(() => {});
     if (!options.quiet) await this.openMic(run);
     if (run !== this.run) return;
@@ -242,7 +251,7 @@ export class Engine {
   }
 
   private async connect(run: number, ticket: Promise<LiveTicket>) {
-    const context = { lines: () => this.plainLines(), image: () => this.image() };
+    const context = { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image() };
     try {
       const t = await ticket;
       if (run !== this.run) return;
@@ -282,7 +291,7 @@ export class Engine {
       },
       speaking: () => this.audio.speaking,
     };
-    this.line = new RelayLine(events, { lines: () => this.plainLines(), image: () => this.image() });
+    this.line = new RelayLine(events, { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image() });
     this.store.set({
       mode: "relais",
       repairing: false,
@@ -433,6 +442,7 @@ export class Engine {
       return { lines, interim: "" };
     });
     this.newLine = this.state.lines[this.state.lines.length - 1]?.who === "moi";
+    this.note(false);
     this.mood();
   }
 
@@ -488,6 +498,7 @@ export class Engine {
     if (!hidden) {
       this.store.set((s) => ({ lines: [...s.lines, { id: ++counter, who: "moi", text: words, start: Date.now() }] }));
       this.newLine = true;
+      this.note(false);
     }
     this.line.say(words);
     this.mood();
@@ -587,7 +598,7 @@ export class Engine {
     try {
       const r = await post<ToolResult & { timing?: ToolAnswer["timing"] }>(
         "/api/outil",
-        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null },
+        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id },
         { signal: stop.signal }
       );
       if (run !== this.run) return null;
@@ -797,24 +808,30 @@ export class Engine {
 
   // ---------- Memory and device ----------
 
+  /** Writes the conversation down on the device. False when there is nothing worth it yet. */
+  private note(end: boolean): boolean {
+    if (!this.profile.keepTalks && !this.profile.learn) return false;
+    const lines = this.plainLines();
+    // Cut off while Google was still writing: these words count too.
+    if (end && this.state.interim) lines.push({ who: "moi", text: this.state.interim });
+    if (!lines.some((l) => l.who === "moi") && lines.length < 2) return false;
+    this.notebook.write({ id: this.talk.id, debut: this.talk.start, vers: new Date().toISOString(), lignes: lines, fin: end });
+    return true;
+  }
+
   private save(end: boolean) {
     if (this.saver) clearTimeout(this.saver);
     this.saver = null;
-    if (!this.state.lines.some((l) => l.who === "moi")) return;
-    const send = () =>
-      void fetch("/api/conversation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: this.talk.id, debut: this.talk.start, lignes: this.plainLines(), fin: end }),
-      }).catch(() => {});
-    if (end) send();
-    else this.saver = setTimeout(send, 1200);
+    if (!this.note(end)) return;
+    const { id } = this.talk;
+    if (end) void this.notebook.send(id);
+    else this.saver = setTimeout(() => void this.notebook.send(id), 1200);
   }
 
-  /** The page is closing: a last word that the browser delivers for us. */
+  /** The page is closing: last words that the browser delivers for us. */
   private farewell() {
-    if (!this.awake || !this.talk.id || !this.state.lines.some((l) => l.who === "moi")) return;
-    navigator.sendBeacon("/api/conversation", new Blob([JSON.stringify({ id: this.talk.id, fin: true })], { type: "application/json" }));
+    if (this.awake) this.note(true);
+    this.notebook.leave();
   }
 
   private async keepScreenOn() {
@@ -826,8 +843,12 @@ export class Engine {
   private visibility() {
     if (document.visibilityState === "hidden") {
       this.hiddenAt = Date.now();
+      // A phone may never wake this page again.
+      if (this.awake) this.note(false);
+      this.notebook.leave();
       return;
     }
+    this.notebook.sendAll();
     if (!this.awake) return;
     void this.keepScreenOn();
     // Phones freeze a page in the background: after a while the line is dead anyway.

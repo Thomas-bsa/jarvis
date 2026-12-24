@@ -247,8 +247,8 @@ function Suggestions({ list }: { list: Suggestion[] }) {
   return (
     <ul className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:justify-center">
       {list.map((s) => (
-        <li key={s.label} className="shrink-0">
-          <button type="button" onClick={() => void engine.wake({ say: s.say })} className="min-h-9 rounded-full border border-trait px-3.5 text-sm text-brume transition-colors hover:border-trait-fort hover:text-encre">
+        <li key={s.resume ?? s.label} className="shrink-0">
+          <button type="button" onClick={() => void engine.wake({ say: s.say, resume: s.resume, hidden: Boolean(s.resume) })} className="min-h-9 rounded-full border border-trait px-3.5 text-sm text-brume transition-colors hover:border-trait-fort hover:text-encre">
             {s.label}
           </button>
         </li>

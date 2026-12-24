@@ -31,7 +31,7 @@ export default async function Conversation({ params }: PageProps<"/memoire/[id]"
         <div className="mt-6 max-w-prose">
           <Transcript lines={talk.lines} />
         </div>
-        <TalkActions id={talk.id} title={talk.title} summary={talk.summary} />
+        <TalkActions id={talk.id} title={talk.title} />
       </Page>
     </>
   );

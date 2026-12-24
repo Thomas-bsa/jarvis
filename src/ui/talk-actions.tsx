@@ -5,7 +5,7 @@ import { deleteTalk } from "@/server/actions/memory";
 import { engine } from "./engine";
 import { Button, Problem, Remove, useAct } from "./kit";
 
-export function TalkActions({ id, title, summary }: { id: string; title: string; summary: string }) {
+export function TalkActions({ id, title }: { id: string; title: string }) {
   const router = useRouter();
   const { run, busy, error } = useAct();
   return (
@@ -14,7 +14,7 @@ export function TalkActions({ id, title, summary }: { id: string; title: string;
         <Button
           icon="micro"
           onClick={() => {
-            void engine.wake({ say: `(Reprenons notre conversation « ${title} ».${summary ? ` Pour mémoire : ${summary}` : ""} Rappelle en une phrase où nous en étions, puis continue.)`, hidden: true });
+            void engine.wake({ say: `(Reprenons notre conversation « ${title} ». Rappelle en une phrase où nous en étions, puis continue.)`, hidden: true, resume: id });
             router.push("/");
           }}
         >

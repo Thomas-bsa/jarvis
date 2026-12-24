@@ -169,6 +169,7 @@ function FactRow({ fact, today }: { fact: KnownFact; today: Day }) {
         <span className="font-serif text-[1.125rem] leading-snug">{fact.text}</span>
         <span className="mt-0.5 block text-[0.8125rem] text-brume">
           {fact.from === "appris" ? "Retenu d'une conversation" : "Tu l'as dit"}, {nearDay(dayOf(fact.at), today)}
+          {fact.was && `. Avant : ${fact.was}`}
         </span>
         {error && <span className="block text-sm text-braise">{error}</span>}
       </p>

@@ -54,6 +54,8 @@ export interface TalkLine {
 }
 
 export interface LineContext {
+  /** Name of the conversation, for the server. */
+  talk: string;
   /** The conversation so far, to resume it after a cut. */
   lines(): Line[];
   /** What Delta is looking at, in good quality. */

@@ -12,6 +12,8 @@ export interface ToolContext {
   profile: Profile;
   /** The last thing Delta saw, as a base64 JPEG. */
   image: string | null;
+  /** The conversation going on. */
+  talk?: string | null;
 }
 
 export interface Tool {

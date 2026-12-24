@@ -1,14 +1,15 @@
 import "server-only";
-import { clip, find, fold, likeness } from "@/core/text";
-import { dayOf, nearDay, now, toLocal } from "@/core/time";
+import { find, fold, likeness } from "@/core/text";
+import { dayOf, parseLocal } from "@/core/time";
 import { db } from "../db";
+import { searchMemory } from "../memory";
 import { no, str, text, yes, type Tool } from "./kit";
 
 export const memoryTools: Tool[] = [
   {
     name: "memoire_retenir",
     about: "Retient pour toujours un fait durable sur la personne (goût, habitude, proche, projet, date). Pas les choses à faire.",
-    args: { fait: text("une phrase complète et précise") },
+    args: { fait: text("une phrase complète et précise, qui se comprend seule"), remplace: text("l'ancien fait que celui-ci rend faux, s'il y en a un") },
     required: ["fait"],
     timing: "SILENT",
     async run(args) {
@@ -16,6 +17,11 @@ export const memoryTools: Tool[] = [
       if (!fact) return no("Il me faut le fait à retenir.");
       const known = await db.all("fact");
       if (known.some((f) => fold(f.text) === fold(fact))) return yes("Je le savais déjà.");
+      const old = str(args.remplace) ? find(known, str(args.remplace), (f) => f.text, 0.5) : null;
+      if (old) {
+        await db.patch("fact", old.id, { text: fact, from: "dit", was: old.text });
+        return yes(`C'est retenu, à la place de : ${old.text}`, { changed: true });
+      }
       await db.add("fact", { text: fact, from: "dit" });
       return yes("C'est retenu.", { changed: true });
     },
@@ -62,28 +68,20 @@ export const memoryTools: Tool[] = [
   },
   {
     name: "memoire_chercher",
-    about: "Cherche dans les souvenirs, les notes et les conversations passées.",
-    args: { recherche: text("mots-clés") },
-    required: ["recherche"],
-    async run(args, { profile }) {
-      const wanted = str(args.recherche);
-      const [{ fact, note }, talks] = await Promise.all([db.several("fact", "note"), db.all("talk", { newest: true, limit: 80 })]);
-      const today = dayOf(now(profile.city.tz));
-      const when = (iso: string) => nearDay(dayOf(toLocal(new Date(iso), profile.city.tz)), today);
-      const hits: { score: number; say: string }[] = [];
-      for (const f of fact) hits.push({ score: likeness(wanted, f.text), say: `Souvenir : ${f.text}` });
-      for (const n of note) {
-        hits.push({ score: Math.max(likeness(wanted, n.title) + 0.1, likeness(wanted, `${n.title} ${n.body}`)), say: `Note « ${n.title} » : ${clip(n.body, 700)}` });
-      }
-      for (const t of talks) {
-        if (t.summary) hits.push({ score: likeness(wanted, `${t.title} ${t.summary}`), say: `Conversation (${when(t.start)}) : ${t.summary}` });
-        for (const l of t.lines) {
-          const score = likeness(wanted, l.text) - 0.08;
-          if (score > 0.5) hits.push({ score, say: `${when(t.start)}, ${l.who === "moi" ? "la personne a dit" : "tu as dit"} : « ${clip(l.text, 300)} »` });
-        }
-      }
-      const best = hits.filter((h) => h.score > 0.35).sort((a, b) => b.score - a.score).slice(0, 6);
-      return best.length ? yes(best.map((h) => h.say).join("\n")) : no("Je n'ai rien là-dessus en mémoire.");
+    about:
+      "Retrouve tout ce qui a été dit, même il y a des mois : souvenirs, notes, et toutes les conversations passées, mot pour mot, y compris le début de celle-ci. À utiliser dès qu'on évoque quelque chose que tu n'as pas sous les yeux, et avant de dire que tu ne t'en souviens pas.",
+    args: {
+      recherche: text("les mots qui ont pu être dits : noms propres, sujet, synonymes"),
+      du: text("AAAA-MM-JJ, pour relire ce qui s'est dit ce jour-là"),
+      au: text("AAAA-MM-JJ, dernier jour de la période"),
+    },
+    async run(args, { profile, talk }) {
+      const from = parseLocal(args.du);
+      const to = parseLocal(args.au);
+      const found = await searchMemory({ wanted: str(args.recherche), from: from && dayOf(from), to: to && dayOf(to), talk }, profile);
+      return found
+        ? yes(`${found}\n\n(Ce sont vos propres paroles : réponds avec, naturellement, sans tout relire.)`)
+        : no("Rien là-dessus, ni dans tes souvenirs ni dans vos conversations. Essaie avec d'autres mots si tu en vois ; sinon dis-le simplement, et demande.");
     },
   },
 ];

@@ -1,5 +1,7 @@
 import "server-only";
 import { UNREACHED, closeReason, wayAfter, wayInWords } from "@/core/lines";
+import { plural } from "@/core/text";
+import { ago, now, toLocal } from "@/core/time";
 import type { Profile } from "@/core/types";
 import { readMessage, say } from "@/voice/wire";
 import { databaseVariable, db } from "./db";
@@ -8,10 +10,11 @@ import { clockRunning } from "./readiness";
 import { clockInstalled } from "./horloge";
 import { openTicket, rememberAttempts } from "./live";
 import { speak } from "./speech";
+import { digestPending, worthKeeping } from "./talks";
 
 // "Delta, are you all right?" Each part is tried for real, and says in plain words what is wrong.
 
-export const STEPS = ["base", "cle", "pensee", "voix", "direct", "horloge", "notifications"] as const;
+export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications"] as const;
 export type Step = (typeof STEPS)[number];
 export interface Check {
   ok: boolean;
@@ -30,6 +33,8 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
         if (!seen) return { ok: false, say: "La base accepte l'écriture mais ne rend rien." };
         return { ok: true, say: databaseVariable() ? `La base de données répond en ${ms()}${process.env.VERCEL_REGION ? ` depuis ${process.env.VERCEL_REGION}` : ""}` : "Fichier local, sur cet ordinateur" };
       }
+      case "memoire":
+        return await tryMemory(profile);
       case "cle": {
         const r = await gemini<{ models?: unknown[] }>("models?pageSize=1000", { timeout: 10000 });
         return { ok: true, say: `Clé acceptée, ${r.models?.length ?? 0} modèles accessibles` };
@@ -58,6 +63,25 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
   } catch (e) {
     return { ok: false, say: e instanceof GeminiError ? `${e.message}${e.detail && e.trouble !== "quota" ? ` (${e.detail.slice(0, 160)})` : ""}` : (e as Error).message };
   }
+}
+
+/** What Delta remembers, and whether it still manages to sum up its conversations. */
+async function tryMemory(profile: Profile): Promise<Check> {
+  if (!worthKeeping(profile)) return { ok: false, say: "Tu as demandé à Delta de ne rien garder de vos conversations (Réglages, Données)." };
+  const trouble = await digestPending(1, { now: true }).then(
+    () => "",
+    (e: Error) => e.message
+  );
+  const [talks, facts] = await Promise.all([db.all("talk", { newest: true, limit: 1000, omit: ["lines"] }), db.all("fact")]);
+  const known = `${plural(facts.length, "souvenir")}`;
+  if (!talks.length) return { ok: true, say: `Aucune conversation gardée pour l'instant, ${known}. Parle à Delta, puis relance l'examen` };
+  const tz = profile.city.tz;
+  const waiting = talks.filter((t) => !t.digested).length;
+  const last = ago(toLocal(new Date(talks[0].end), tz), now(tz));
+  return {
+    ok: !trouble,
+    say: `${plural(talks.length, "conversation gardée", "conversations gardées")}, la dernière ${last} ; ${known}${waiting ? ` ; ${plural(waiting, "résumé")} à écrire${trouble ? `, mais ${trouble.charAt(0).toLowerCase()}${trouble.slice(1)} En attendant, Delta relit le texte lui-même` : ", Delta relit le texte en attendant"}` : ""}`,
+  };
 }
 
 /** Opens real voice lines until one of them speaks. */

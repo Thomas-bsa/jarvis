@@ -20,10 +20,12 @@ interface Request {
   image?: string | null;
   /** Is the owner in front of the screen? */
   present: boolean;
+  /** The conversation these lines belong to. */
+  talk?: string | null;
   timeout?: number;
 }
 
-export async function converse({ profile, lines, image = null, present, timeout = 50000 }: Request): Promise<Reply> {
+export async function converse({ profile, lines, image = null, present, talk = null, timeout = 50000 }: Request): Promise<Reply> {
   const contents: Content[] = [];
   for (const l of lines.slice(-24)) {
     const role = l.who === "moi" ? "user" : "model";
@@ -35,7 +37,8 @@ export async function converse({ profile, lines, image = null, present, timeout 
   if (!contents.length) contents.push({ role: "user", parts: [{ text: "Delta ?" }] });
   if (image) contents[contents.length - 1].parts.unshift({ inlineData: { mimeType: "image/jpeg", data: image } });
 
-  const system = `${persona(profile, "ecrit")}\n\n${await context(profile)}`;
+  const sentence = present ? lines.findLast((l) => l.who === "moi")?.text : null;
+  const system = `${persona(profile, "ecrit")}\n\n${await context(profile, { talk, sentence })}`;
   const reply: Reply = { text: "", panels: [], effects: [], changed: false };
   const deadline = Date.now() + timeout;
 
@@ -53,7 +56,7 @@ export async function converse({ profile, lines, image = null, present, timeout 
     contents.push(answer.content);
     const parts: Part[] = await Promise.all(
       answer.calls.map(async (call) => {
-        const r = await runTool(call.name, call.args ?? {}, { profile, image });
+        const r = await runTool(call.name, call.args ?? {}, { profile, image, talk });
         if (r.panel) reply.panels.push(r.panel);
         if (r.effect) reply.effects.push(r.effect);
         reply.changed ||= Boolean(r.changed);

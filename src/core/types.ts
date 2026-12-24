@@ -110,6 +110,8 @@ export interface Fact {
   text: string;
   /** Told by the owner, or picked up by Delta after a conversation. */
   from: "dit" | "appris";
+  /** What it said before a later conversation corrected it. */
+  was?: string;
 }
 
 export const MEMORY_VIEWS = ["faits", "notes", "conversations"] as const;
@@ -247,6 +249,8 @@ export interface LiveTicket {
   expires: number;
   /** Tools that work while Delta keeps talking. */
   aside: string[];
+  /** The conversation sent along with the request is now safe. */
+  kept?: boolean;
 }
 
 /** Tools that run while Delta keeps talking, and how their answer lands. */

@@ -7,7 +7,7 @@ import { act, block, line, need, type Outcome } from "./common";
 export async function saveFact(id: string | null, text: string): Promise<Outcome> {
   return act(async () => {
     const fact = need(line(text, 400), "Écris ce que Delta doit savoir.");
-    if (id) await db.patch("fact", id, { text: fact, from: "dit" });
+    if (id) await db.patch("fact", id, { text: fact, from: "dit", was: "" });
     else await db.add("fact", { text: fact, from: "dit" });
   });
 }

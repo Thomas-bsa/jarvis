@@ -1,17 +1,41 @@
+import { after } from "next/server";
 import { owned } from "@/server/auth";
 import { createPass, openTicket, rememberAttempts } from "@/server/live";
 import { context, persona } from "@/server/persona";
 import { getProfile } from "@/server/profile";
+import { digestPending, saveTalk, worthKeeping, type Heard } from "@/server/talks";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
+
+interface Wish {
+  /** Only a new pass, for a conversation that lasts. */
+  renouveler?: boolean;
+  /** The conversation that has just ended. It comes along so that Delta always knows of it. */
+  precedente?: Heard | null;
+  /** The conversation going on, when only the line changes. */
+  sauf?: string | null;
+  /** An older conversation to take up again. */
+  reprise?: string | null;
+}
 
 /** Everything the device needs to talk with Delta live. */
 export const POST = owned(async (request) => {
-  const { renouveler } = (await request.json().catch(() => ({}))) as { renouveler?: boolean };
+  const { renouveler, precedente, sauf, reprise } = (await request.json().catch(() => ({}))) as Wish;
   if (renouveler) return Response.json(await createPass());
   const profile = await getProfile();
-  const system = `${persona(profile, "voix")}\n\n${await context(profile)}`;
-  return Response.json(await openTicket({ system, profile }));
+  let kept = false;
+  if (precedente && worthKeeping(profile)) {
+    try {
+      await saveTalk(precedente);
+      kept = true;
+    } catch (e) {
+      console.error("memory", e);
+    }
+  }
+  const system = `${persona(profile, "voix")}\n\n${await context(profile, { talk: sauf, resume: reprise })}`;
+  const ticket = await openTicket({ system, profile });
+  after(() => digestPending(2).catch((e) => console.error("digest", e)));
+  return Response.json({ ...ticket, kept });
 });
 
 /** The device reports which way worked. */

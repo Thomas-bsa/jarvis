@@ -1,4 +1,5 @@
 import { UNREACHED, closeReason, wayAfter } from "@/core/lines";
+import { retell } from "@/core/recall";
 import type { LiveAttempt, LiveTicket } from "@/core/types";
 import { base64ToPcm, pcmToBase64 } from "./audio";
 import { post, type LineContext, type LineEvents, type TalkLine, type ToolAnswer } from "./line";
@@ -135,11 +136,7 @@ export class DirectLine implements TalkLine {
     setup.sessionResumption = this.handle ? { handle: this.handle } : {};
     // Gemini knows nothing of a talk that began elsewhere: on a lost session, or with another voice.
     if (!this.handle) {
-      const recap = this.context
-        .lines()
-        .slice(-12)
-        .map((l) => `${l.who === "moi" ? "La personne" : "Toi"} : ${l.text}`)
-        .join("\n");
+      const recap = retell(this.context.lines(), "La personne", 6000);
       if (recap) {
         const system = setup.systemInstruction as { parts: { text: string }[] };
         system.parts.push({ text: `# Conversation en cours\nLa ligne a été coupée une seconde. Reprends naturellement, sans saluer de nouveau.\n${recap}` });

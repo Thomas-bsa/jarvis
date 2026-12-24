@@ -1,7 +1,7 @@
 import "server-only";
 import { addDays, addMinutes, clock, dayOf, duration, hourOf, minutesBetween, now, weekday } from "@/core/time";
 import { sunTimes } from "@/core/sun";
-import { plural } from "@/core/text";
+import { clip, plural } from "@/core/text";
 import type { Local, Occurrence, Profile } from "@/core/types";
 import type { DialData } from "@/ui/dial";
 import { databaseVariable, db } from "./db";
@@ -15,6 +15,8 @@ import { urgentItems } from "./tools/lists";
 export interface Suggestion {
   label: string;
   say: string;
+  /** A conversation to take up again. */
+  resume?: string;
 }
 
 export interface Today {
@@ -51,12 +53,13 @@ export async function today(profile: Profile): Promise<Today> {
   const day = dayOf(current);
   const tomorrow = addDays(day, 1);
   const horizon = `${tomorrow}T${hourOf(current)}`;
-  const [{ items, silent }, reminders, todo, { protocol, brief, device }, running] = await Promise.all([
+  const [{ items, silent }, reminders, todo, { protocol, brief, device }, running, [talk]] = await Promise.all([
     agendaBetween(day, tomorrow, profile),
     remindersBetween(current, horizon),
     urgentItems(tz),
     db.several("protocol", "brief", "device"),
     clockRunning(),
+    db.all("talk", { newest: true, limit: 1, omit: ["lines"] }),
   ]);
 
   const endOf = (o: Occurrence) => o.end ?? addMinutes(o.start, 30);
@@ -84,7 +87,7 @@ export async function today(profile: Profile): Promise<Today> {
     reminders: reminders.filter((r) => dayOf(r.at) === day).map(({ id, text, at }) => ({ id, text, at })),
     todo,
     message: last ? { id: last.id, title: last.title, text: last.text, at: last.at } : null,
-    suggestions: suggest(hour, day, protocol.map((p) => p.name)),
+    suggestions: suggest(hour, day, protocol.map((p) => p.name), talk && Date.now() - Date.parse(talk.end) < 36 * 3600 * 1000 ? talk : null),
     // On a computer without Supabase, nothing can knock: do not nag about it.
     ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && device.length > 0) },
     silent,
@@ -107,8 +110,9 @@ function ahead(coming: Occurrence[], items: Occurrence[], reminders: { text: str
   return pressing ? `${calm} ${plural(pressing, "chose presse", "choses pressent")}.` : calm;
 }
 
-function suggest(hour: number, day: string, protocols: string[]): Suggestion[] {
+function suggest(hour: number, day: string, protocols: string[], last: { id: string; title: string } | null): Suggestion[] {
   const out: Suggestion[] = [];
+  if (last?.title) out.push({ label: `Reprendre : ${clip(last.title, 34)}`, say: `(Reprenons notre conversation « ${last.title} ». Rappelle en une phrase où nous en étions, puis continue.)`, resume: last.id });
   const run = (name: string, label: string) => protocols.includes(name) && out.push({ label, say: `Lance le protocole « ${name} ».` });
   if (hour >= 5 && hour < 11) run("Matin", "Fais-moi le point du matin");
   else if (hour >= 18 || hour < 2) run("Soir", "Faisons le point sur la journée");

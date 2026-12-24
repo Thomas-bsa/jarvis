@@ -9,8 +9,8 @@ export const maxDuration = 120;
 
 /** Delta uses one of its tools during a live conversation. */
 export const POST = owned(async (request) => {
-  const { nom, args, image } = (await request.json()) as { nom?: string; args?: Record<string, unknown>; image?: string | null };
-  const result = await runTool(String(nom ?? ""), args ?? {}, { profile: await getProfile(), image: image || null });
+  const { nom, args, image, conversation } = (await request.json()) as { nom?: string; args?: Record<string, unknown>; image?: string | null; conversation?: string };
+  const result = await runTool(String(nom ?? ""), args ?? {}, { profile: await getProfile(), image: image || null, talk: conversation ?? null });
   if (result.changed) after(() => planNext());
   return Response.json(result);
 });
