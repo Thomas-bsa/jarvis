@@ -27,7 +27,7 @@ interface AlertsProps {
 
 export function Alerts({ clock, trial, warnBefore, onWarn }: AlertsProps) {
   return (
-    <Section id="rappels" title="Rappels" note="Deux choses à allumer une fois, pour que Delta sonne même quand l'application est fermée.">
+    <Section id="rappels" title="Rappels" note={trial ? undefined : "Deux choses à allumer une fois, pour que Delta sonne même quand l'application est fermée."}>
       <div className="space-y-8">
         {trial ? (
           <p className="max-w-prose">
