@@ -204,6 +204,7 @@ export function Forecast({ weather: w, today }: { weather: Weather; today: strin
   const low = Math.min(...w.days.map((d) => d.min));
   const high = Math.max(...w.days.map((d) => d.max));
   const place = (t: number) => ((t - low) / Math.max(1, high - low)) * 100;
+  const wet = w.hours.some((h) => h.rain >= 30);
   return (
     <div>
       <div className="flex items-center gap-4">
@@ -221,7 +222,7 @@ export function Forecast({ weather: w, today }: { weather: Weather; today: strin
             <span className="releve text-brume">{Number(h.time.slice(0, 2))} h</span>
             <SkyIcon sky={h.sky} />
             <span>{h.temp}°</span>
-            <span className={`releve ${h.rain >= 30 ? "text-glace" : "invisible"}`}>{h.rain} %</span>
+            {wet && <span className={`releve ${h.rain >= 30 ? "text-glace" : "invisible"}`}>{h.rain} %</span>}
           </li>
         ))}
       </ul>

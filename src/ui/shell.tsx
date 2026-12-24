@@ -79,7 +79,7 @@ function Dock({ path }: { path: string }) {
     </Link>
   );
   return (
-    <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-20 border-t border-trait bg-nuit/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+    <nav aria-label="Navigation" className="fixed inset-x-0 bottom-0 z-20 border-t border-trait bg-nuit pb-[env(safe-area-inset-bottom)] lg:hidden">
       <div className="mx-auto flex max-w-lg items-stretch px-1">
         {PLACES.slice(0, 2).map(link)}
         <div className="flex w-20 justify-center">
