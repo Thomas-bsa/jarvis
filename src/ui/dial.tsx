@@ -57,14 +57,14 @@ const Ticks = memo(function Ticks({ hidden }: { hidden?: number }) {
   );
 });
 
-export function Dial({ data, now, className = "" }: { data: DialData; now: Local; className?: string }) {
+export function Dial({ data, now, unread = false, className = "" }: { data: DialData; now: Local; unread?: boolean; className?: string }) {
   const current = minutes(now);
   const covered = [0, 6, 12, 18, 24].find((h) => Math.abs(h * 60 - current) < 25);
   const next = data.events[0];
   const say = [
     `Cadran des vingt-quatre heures à venir, il est ${clock(hourOf(now))}.`,
-    data.events.length ? data.events.map((e) => `${e.title}, ${clock(hourOf(e.start))}`).join(" ; ") : "Rien de prévu.",
-  ].join(" ");
+    data.events.length ? data.events.map((e) => `${e.title}, ${clock(hourOf(e.start))}`).join(" ; ") : unread ? "" : "Rien de prévu.",
+  ].join(" ").trim();
 
   return (
     <svg viewBox="0 0 400 400" className={className} role="img" aria-label={say}>

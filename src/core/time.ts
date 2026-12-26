@@ -1,3 +1,4 @@
+import { list } from "./text";
 import type { AgendaEvent, Cadence, Day, Local, Occurrence, Repeat } from "./types";
 
 // Calendar arithmetic on local strings, so nothing depends on the server's clock zone.
@@ -167,6 +168,9 @@ export const covers = (o: { start: Local; end: Local | null }, day: Day) => dayO
 
 /** Where an event comes from, when that says something: another calendar than the main one. */
 export const originOf = (o: Occurrence): string | null => (o.google?.main ? null : o.calendar);
+
+/** An agenda that could not be read is not an empty one: "Google Agenda ne répond pas pour le moment". */
+export const noAnswer = (silent: string[]) => `${list(silent)} ${silent.length > 1 ? "ne répondent" : "ne répond"} pas pour le moment`;
 
 /** Every appearance of the events between two days, included, in order. */
 export function occurrences(events: (AgendaEvent & { id: string })[], from: Day, to: Day): Occurrence[] {

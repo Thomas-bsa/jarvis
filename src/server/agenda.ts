@@ -8,6 +8,7 @@ import type { AgendaEvent, Calendar, Day, EventDraft, Local, Occurrence, Profile
 import { db, type Doc } from "./db";
 import { addEvent, calendarList, deleteEvent, eventId, googleEvents, isShown, openEvent, patchEvent, patchSeries, searchEvents, targetOf } from "./google/calendar";
 import { GoogleError, completeLink, getLink, has, type GoogleLink } from "./google/link";
+import { within } from "./later";
 import { calendarOccurrences } from "./sources/ics";
 
 // One agenda made of three: Delta's own events, Google Agenda (read and written), and the
@@ -25,27 +26,41 @@ export function isTwin(c: Calendar, read: Set<string>): boolean {
   return Boolean(id && (read.has(id) || (read.has("primary") && !id.endsWith("calendar.google.com"))));
 }
 
-export async function agendaBetween(from: Day, to: Day, profile: Profile): Promise<{ items: Occurrence[]; silent: string[] }> {
+/** What a page or a first word may wait for a calendar never read before. It lands in the cache meanwhile, for the next look. */
+export const SOON = 3000;
+
+/** The agenda of some days, and the calendars that did not answer within `patience`. */
+export async function agendaBetween(from: Day, to: Day, profile: Profile, patience = 10000): Promise<{ items: Occurrence[]; silent: string[] }> {
+  const deadline = Date.now() + patience;
+  const inTime = <T>(work: Promise<T>, instead: T) => within(Math.max(0, deadline - Date.now()), work, instead);
   const tz = profile.city.tz;
   const { event, calendar, state } = await db.several("event", "calendar", "state");
   const link = completeLink(state.find((s) => s.id === "google"));
   const on = has(link, "agenda");
-  const silent: string[] = [];
-  const [google, ...linked] = await Promise.all([
-    on
-      ? googleEvents(link, from, to, tz).catch((e: Error) => {
-          console.error("google agenda", e.message);
-          return { items: [], silent: ["Google Agenda"] };
-        })
-      : { items: [], silent: [] },
-    ...(on ? await withoutTwins(calendar, link) : calendar).map((c) =>
-      calendarOccurrences(c, from, to, tz).catch(() => {
-        silent.push(c.name);
-        return [];
-      })
+  const failed = (name: string) => ({ items: [] as Occurrence[], silent: [name] });
+  const read = await Promise.all([
+    ...(on
+      ? [
+          inTime(
+            googleEvents(link, from, to, tz).catch((e: Error) => {
+              console.error("google agenda", e.message);
+              return failed("Google Agenda");
+            }),
+            failed("Google Agenda")
+          ),
+        ]
+      : []),
+    ...(on ? await inTime(withoutTwins(calendar, link), calendar) : calendar).map((c) =>
+      inTime(
+        calendarOccurrences(c, from, to, tz).then(
+          (items) => ({ items, silent: [] as string[] }),
+          () => failed(c.name)
+        ),
+        failed(c.name)
+      )
     ),
   ]);
-  return { items: sortOccurrences([...occurrences(event, from, to), ...google.items, ...linked.flat()]), silent: [...google.silent, ...silent] };
+  return { items: sortOccurrences([...occurrences(event, from, to), ...read.flatMap((r) => r.items)]), silent: read.flatMap((r) => r.silent) };
 }
 
 /** Countdowns are left out unless asked for: they already show on screen. */

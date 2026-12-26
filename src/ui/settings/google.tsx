@@ -8,7 +8,7 @@ import type { Profile } from "@/core/types";
 import { cutLink, eraseHealthData, saveKeys, sendEvents, showCalendar, syncNow, turnWing, writeIn } from "@/server/actions/google";
 import type { GoogleState } from "@/server/google/state";
 import { Icon } from "../icons";
-import { Button, Field, Problem, Remove, Switch, useAct } from "../kit";
+import { Button, Field, Problem, Remove, Switch, useAct, useLate } from "../kit";
 import { Section } from "../page";
 import { Copy, Light } from "./parts";
 
@@ -301,6 +301,7 @@ const nameOf = (c: GoogleState["calendars"][number]) => (c.main ? "Agenda princi
 
 function Agenda({ google, on }: { google: GoogleState; on: boolean }) {
   const { run, busy, error, said } = useAct();
+  useLate(Boolean(google.trouble?.late), google);
   const places = google.calendars.filter((c) => c.writable);
   const target = google.calendars.find((c) => c.id === google.target);
   return (

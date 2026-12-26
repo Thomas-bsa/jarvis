@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useOptimistic, useState } from "react";
-import { addDays, clock, covers, dayOf, hourOf, longDay, nearDay } from "@/core/time";
+import { addDays, clock, covers, dayOf, hourOf, longDay, nearDay, noAnswer } from "@/core/time";
 import type { Panel, Weather } from "@/core/types";
 import { changeItem } from "@/server/actions/agenda";
 import { saveNote } from "@/server/actions/memory";
@@ -169,7 +169,8 @@ function Agenda({ panel, today }: { panel: Body<"agenda">; today: string }) {
     const busy = panel.items.some((o) => covers(o, d)) || panel.reminders.some((r) => dayOf(r.at) === d);
     if (busy) days.push(d);
   }
-  if (!days.length) return <p className="text-brume">Rien de prévu.</p>;
+  const missing = panel.silent?.length ? <p className="text-brume">{noAnswer(panel.silent)}.</p> : null;
+  if (!days.length) return missing ?? <p className="text-brume">Rien de prévu.</p>;
   return (
     <div className="space-y-4">
       {days.map((d) => (
@@ -201,6 +202,7 @@ function Agenda({ panel, today }: { panel: Body<"agenda">; today: string }) {
           </ul>
         </section>
       ))}
+      {missing}
     </div>
   );
 }

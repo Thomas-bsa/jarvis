@@ -1,6 +1,6 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { Outcome } from "@/server/actions/common";
 import { Icon, type IconName } from "./icons";
@@ -86,6 +86,21 @@ export function useAct() {
       }
     });
   return { busy, run, error: last && !last.ok ? last.error : null, said: last?.ok ? last.say : null, clear: () => setLast(null) };
+}
+
+/** Something was slow to answer: the page looks again by itself, a few times. `seen` is what a new look renews. */
+export function useLate(late: boolean, seen: unknown) {
+  const router = useRouter();
+  const looks = useRef(0);
+  useEffect(() => {
+    if (!late) looks.current = 0;
+    if (!late || looks.current >= 4) return;
+    const timer = setTimeout(() => {
+      looks.current++;
+      router.refresh();
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [late, seen, router]);
 }
 
 export function Problem({ children }: { children: React.ReactNode }) {

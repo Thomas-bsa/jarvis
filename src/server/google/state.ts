@@ -1,8 +1,9 @@
 import "server-only";
 import { ago, dayOf, daysBetween, longDay, now, toLocal } from "@/core/time";
 import type { Profile } from "@/core/types";
-import { isTwin } from "../agenda";
+import { SOON, isTwin } from "../agenda";
 import { db } from "../db";
+import { within } from "../later";
 import { calendarList, isShown, targetOf } from "./calendar";
 import { healthState } from "./health";
 import { WINGS, getClient, getLink, has, missing, returnAddress, type GoogleError, type Wing } from "./link";
@@ -32,8 +33,8 @@ export interface GoogleState {
   calendars: { id: string; name: string; main: boolean; writable: boolean; shown: boolean }[];
   /** Calendar where new events go, or "delta". */
   target: string;
-  /** Why the calendars cannot be read, and where to put it right. */
-  trouble: { say: string; link: string | null } | null;
+  /** Why the calendars cannot be read, and where to put it right. Late: they are on their way. */
+  trouble: { say: string; link: string | null; late?: boolean } | null;
   /** Events still in Delta's own agenda. */
   own: number;
   /** iCal copies of calendars that Google already gives. */
@@ -47,12 +48,14 @@ export async function googleState(profile: Profile, site: string): Promise<Googl
   const current = now(tz);
   const on = has(link, "agenda") && !link.cut;
   let trouble: GoogleState["trouble"] = null;
-  const list = on
-    ? await calendarList(link).catch((e: GoogleError) => {
-        trouble = { say: e.message, link: e.link ?? null };
-        return [];
-      })
-    : [];
+  const look = () =>
+    calendarList(link).catch((e: GoogleError) => {
+      trouble = { say: e.message, link: e.link ?? null };
+      return [];
+    });
+  const found = on ? await within(SOON, look(), null) : [];
+  if (!found) trouble = { say: "Google tarde à répondre. Tes agendas s'afficheront dans un instant.", link: null, late: true };
+  const list = found ?? [];
   const read = new Set(list.filter((c) => isShown(c, link)).map((c) => c.id));
   const left = link.ends ? daysBetween(dayOf(current), dayOf(toLocal(new Date(link.ends), tz))) : null;
   const since = link.since ? dayOf(toLocal(new Date(link.since), tz)) : "";

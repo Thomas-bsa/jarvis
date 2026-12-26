@@ -403,6 +403,8 @@ export const db = {
 };
 
 const PATIENCE = 1200;
+/** What is being fetched right now: two pages opened together ask only once. */
+const going = new Map<string, Promise<unknown>>();
 
 /**
  * A value kept for a while, so that Delta does not ask the same thing twice. When the
@@ -412,10 +414,17 @@ const PATIENCE = 1200;
 export async function cached<T>(key: string, seconds: number, make: () => Promise<T>, stale = seconds * 6): Promise<T> {
   const hit = await db.get("cache", key).catch(() => null);
   if (hit && hit.until > Date.now()) return hit.value as T;
-  const work = make().then(async (value) => {
-    await db.put("cache", key, { until: Date.now() + seconds * 1000, value }).catch(() => {});
-    return value;
-  });
+  const start = () => {
+    const fetching = make()
+      .then(async (value) => {
+        await db.put("cache", key, { until: Date.now() + seconds * 1000, value }).catch(() => {});
+        return value;
+      })
+      .finally(() => going.delete(key));
+    going.set(key, fetching);
+    return fetching;
+  };
+  const work = (going.get(key) as Promise<T> | undefined) ?? start();
   if (!hit || hit.until + stale * 1000 < Date.now()) return work;
   const late = Symbol();
   let timer: NodeJS.Timeout;

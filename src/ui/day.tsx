@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { REPEAT_WORDS, addDays, clock, covers, dayOf, daysBetween, duration, hourOf, lastDay, longDay, minutesBetween, nearDay, originOf, weekdayName } from "@/core/time";
+import { REPEAT_WORDS, addDays, clock, covers, dayOf, daysBetween, duration, hourOf, lastDay, longDay, minutesBetween, nearDay, noAnswer, originOf, weekdayName } from "@/core/time";
 import type { AgendaEvent, Day, Local, Occurrence, Repeat } from "@/core/types";
 import { EventForm, GoogleEvent, ReminderForm, type Places } from "./agenda-forms";
 import { Icon } from "./icons";
-import { Button, Sheet } from "./kit";
+import { Button, Sheet, useLate } from "./kit";
 import { Lists, type Entry } from "./lists";
 import { Nothing, Page, Section } from "./page";
 
@@ -37,6 +37,7 @@ type Open = { what: "event"; occurrence: Occurrence | null } | { what: "reminder
 
 export function DayPage({ now, day, monday, items, reminders, events, entries, silent, places, health }: DayPageProps) {
   const [open, setOpen] = useState<Open>(null);
+  useLate(silent.length > 0, silent);
   const today = dayOf(now);
   const near = Math.abs(daysBetween(today, day)) <= 2 && day >= addDays(today, -1);
   const close = () => setOpen(null);
@@ -77,10 +78,10 @@ export function DayPage({ now, day, monday, items, reminders, events, entries, s
             day={day}
             items={items.filter((o) => covers(o, day))}
             reminders={reminders.filter((r) => dayOf(r.at) === day)}
+            silent={silent}
             onEvent={(occurrence) => setOpen({ what: "event", occurrence })}
             onReminder={(reminder) => setOpen({ what: "reminder", reminder })}
           />
-          {silent.length > 0 && <p className="mt-4 text-sm text-braise">Agenda injoignable pour le moment : {silent.join(", ")}.</p>}
         </section>
         <Section title="Listes">
           <Lists entries={entries} today={today} />
@@ -150,18 +151,20 @@ function Week({ monday, day, today, items }: { monday: Day; day: Day; today: Day
 type Moment = { at: Local; node: React.ReactNode };
 
 /** The day from top to bottom, with a mark at the present moment. */
-function Timeline({ now, day, items, reminders, onEvent, onReminder }: {
+function Timeline({ now, day, items, reminders, silent, onEvent, onReminder }: {
   now: Local;
   day: Day;
   items: Occurrence[];
   reminders: Ring[];
+  silent: string[];
   onEvent: (o: Occurrence) => void;
   onReminder: (r: Ring) => void;
 }) {
   const whole = items.filter((o) => o.allDay);
   const timed = items.filter((o) => !o.allDay);
+  const missing = silent.length > 0 && <p className="mt-4 text-sm text-braise">{noAnswer(silent)}.</p>;
   if (!items.length && !reminders.length) {
-    return <Nothing>Rien de prévu. Ajoute un événement, ou dis-le à Delta : « Ajoute un dîner avec Lina vendredi à 20 heures ».</Nothing>;
+    return missing || <Nothing>Rien de prévu. Ajoute un événement, ou dis-le à Delta : « Ajoute un dîner avec Lina vendredi à 20 heures ».</Nothing>;
   }
 
   const moments: Moment[] = [
@@ -217,6 +220,7 @@ function Timeline({ now, day, items, reminders, onEvent, onReminder }: {
         {moments.map((m, i) => (i === next ? [mark, m.node] : m.node))}
         {next === -1 && mark}
       </ol>
+      {missing}
     </>
   );
 }

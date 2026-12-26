@@ -1,6 +1,6 @@
 import "server-only";
 import { clip, find, list as join } from "@/core/text";
-import { REPEAT_WORDS, addDays, addMinutes, clock, dayOf, duration, hourOf, lastDay, longDay, minutesBetween, nearDay, nextTime, now, parseLocal, sortOccurrences } from "@/core/time";
+import { REPEAT_WORDS, addDays, addMinutes, clock, dayOf, duration, hourOf, lastDay, longDay, minutesBetween, nearDay, nextTime, noAnswer, now, parseLocal, sortOccurrences } from "@/core/time";
 import { REPEATS, type Day, type EventDraft, type NewPanel, type Occurrence, type Profile, type Repeat, type ToolResult } from "@/core/types";
 import {
   agendaBetween, createEvent, dropEvent, keepHere, moveEvent, readWhole, remindersBetween, sayAgenda, sayHours, sayOccurrence, searchAgenda, type Match,
@@ -13,9 +13,9 @@ import { bool, choice, flag, int, no, num, oneOf, str, text, yes, type Tool } fr
 
 /** The day as it stands, with what has just been written in it. */
 const dayPanel = async (day: Day, profile: Profile, fresh?: Occurrence): Promise<NewPanel> => {
-  const [{ items }, reminders] = await Promise.all([agendaBetween(day, day, profile), remindersBetween(`${day}T00:00`, `${day}T23:59`)]);
+  const [{ items, silent }, reminders] = await Promise.all([agendaBetween(day, day, profile), remindersBetween(`${day}T00:00`, `${day}T23:59`)]);
   const all = fresh && !items.some((o) => o.id === fresh.id) ? sortOccurrences([...items, fresh]) : items;
-  return { kind: "agenda", title: longDay(day), from: day, to: day, items: all, reminders };
+  return { kind: "agenda", title: longDay(day), from: day, to: day, items: all, reminders, silent };
 };
 
 // ---------- Finding an event by name ----------
@@ -25,8 +25,12 @@ const canChange = (o: Occurrence) => !o.calendar || Boolean(o.google?.editable);
 async function findEvent(name: string, day: Day | null, profile: Profile): Promise<Occurrence | null> {
   const pick = (list: Occurrence[]) => find(list.filter(canChange), name, (o) => o.title) ?? find(list, name, (o) => o.title);
   const today = dayOf(now(profile.city.tz));
-  const here = pick((await agendaBetween(day ?? today, day ?? addDays(today, 60), profile)).items);
-  if (here || day) return here;
+  const { items, silent } = await agendaBetween(day ?? today, day ?? addDays(today, 60), profile);
+  const here = pick(items);
+  if (here) return here;
+  // Not found in an agenda that did not answer proves nothing.
+  if (silent.length) throw new GoogleError("reseau", `${noAnswer(silent)}. Réessaie dans un instant.`);
+  if (day) return null;
   for (const past of [false, true]) {
     const further = pick((await searchAgenda(name, past, profile).catch(() => [])).map((m) => m.o));
     if (further) return further;
@@ -57,6 +61,7 @@ export const agendaTools: Tool[] = [
   {
     name: "agenda_consulter",
     about: "Lit l'agenda et les rappels d'une période et les affiche. Ou bien retrouve un événement par ses mots, à venir ou passé, même lointain.",
+    reads: true,
     args: {
       du: text("AAAA-MM-JJ, aujourd'hui par défaut"),
       au: text("AAAA-MM-JJ, sept jours plus tard par défaut"),
@@ -72,12 +77,12 @@ export const agendaTools: Tool[] = [
       const to = last < from ? from : last > addDays(from, 61) ? addDays(from, 61) : last;
       const [{ items, silent }, reminders] = await Promise.all([agendaBetween(from, to, profile), remindersBetween(`${from}T00:00`, `${to}T23:59`)]);
       const parts = [
-        items.length ? sayAgenda(items, from, to, today) : `Rien de prévu ${from === to ? nearDay(from, today) : `du ${longDay(from)} au ${longDay(to)}`}.`,
+        items.length ? sayAgenda(items, from, to, today) : silent.length ? "" : `Rien de prévu ${from === to ? nearDay(from, today) : `du ${longDay(from)} au ${longDay(to)}`}.`,
         reminders.length ? `Rappels : ${reminders.map((r) => `${nearDay(dayOf(r.at), today)} à ${clock(hourOf(r.at))}, ${r.text}`).join(" ; ")}` : "",
-        silent.length ? `(Agenda injoignable, il manque peut-être des choses : ${join(silent)}.)` : "",
+        silent.length ? `${noAnswer(silent)} : il manque peut-être des choses. Dis-le, n'affirme pas que le reste est libre.` : "",
       ];
       return yes(parts.filter(Boolean).join("\n"), {
-        panel: { kind: "agenda", title: from === to ? longDay(from) : `Du ${longDay(from)} au ${longDay(to)}`, from, to, items, reminders },
+        panel: { kind: "agenda", title: from === to ? longDay(from) : `Du ${longDay(from)} au ${longDay(to)}`, from, to, items, reminders, silent },
       });
     },
   },

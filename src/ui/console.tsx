@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useState } from "react";
-import { clock, dayOf, hourOf, longDay, nearDay, toLocal } from "@/core/time";
+import { clock, dayOf, hourOf, longDay, nearDay, noAnswer, toLocal } from "@/core/time";
 import type { Profile, Weather } from "@/core/types";
 import type { Suggestion, Today } from "@/server/today";
 import { changeItem, hearBrief } from "@/server/actions/agenda";
@@ -12,7 +12,7 @@ import { Dial } from "./dial";
 import { engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { Icon, SkyIcon } from "./icons";
-import { Button, IconButton, useAct } from "./kit";
+import { Button, IconButton, useAct, useLate } from "./kit";
 import { PanelCard } from "./panels";
 import { Captions, Composer, Controls } from "./talk";
 
@@ -29,6 +29,7 @@ export function Console({ profile, today, weather, start }: ConsoleProps) {
   const panels = useEngine((s) => s.panels);
   const [writing, setWriting] = useState(false);
   const now = useNow(profile.city.tz, today.now);
+  useLate(today.silent.length > 0, today);
   const crowded = panels.length > 0;
 
   return (
@@ -41,7 +42,7 @@ export function Console({ profile, today, weather, start }: ConsoleProps) {
         {/* On a phone, Delta makes room for what it shows. */}
         <div className={`relative w-full [container-type:size] ${crowded ? "max-lg:-mt-10 max-lg:h-28 max-lg:shrink-0 lg:min-h-0 lg:flex-1" : "min-h-0 flex-1"}`}>
           <Heart awake={awake} small={crowded} speakLabel={profile.tone === "vous" ? "Touchez pour parler" : "Touche pour parler"}>
-            <Dial data={today.dial} now={now} className={`absolute inset-0 size-full transition-opacity duration-700 ${awake ? "opacity-45" : ""} ${crowded ? "max-lg:hidden" : ""}`} />
+            <Dial data={today.dial} unread={today.silent.length > 0} now={now} className={`absolute inset-0 size-full transition-opacity duration-700 ${awake ? "opacity-45" : ""} ${crowded ? "max-lg:hidden" : ""}`} />
           </Heart>
         </div>
 
@@ -263,6 +264,7 @@ function Welcome({ today, start }: { today: Today; start: ConsoleProps["start"] 
     <div className="text-center">
       <h1 className="font-serif text-[1.875rem] leading-tight lg:text-4xl">{today.greeting}</h1>
       <p className="mx-auto mt-2 max-w-md text-brume">{today.ahead}</p>
+      {today.silent.length > 0 && <p className="mx-auto mt-1 max-w-md text-sm text-brume lg:hidden">{noAnswer(today.silent)}.</p>}
       <Suggestions list={today.suggestions} />
     </div>
   );
@@ -386,7 +388,7 @@ function DayColumn({ today, now }: { today: Today; now: string }) {
     <aside aria-label="Aujourd'hui" className="hidden min-h-0 flex-col gap-7 overflow-y-auto border-r border-trait px-5 py-6 lg:flex">
       <section>
         <h2 className="font-serif text-xl first-letter:uppercase">{longDay(day)}</h2>
-        {empty && <p className="mt-3 text-sm text-brume">Rien de prévu aujourd&apos;hui.</p>}
+        {empty && !today.silent.length && <p className="mt-3 text-sm text-brume">Rien de prévu aujourd&apos;hui.</p>}
         <ul className="mt-3 space-y-2.5">
           {today.events.map((o, i) => (
             <li key={i} className={`grid grid-cols-[3.75rem_1fr] items-baseline gap-2 text-[0.9375rem] leading-snug ${!o.allDay && (o.end ?? o.start) < now ? "opacity-45" : ""}`}>
@@ -407,6 +409,7 @@ function DayColumn({ today, now }: { today: Today; now: string }) {
             </li>
           ))}
         </ul>
+        {today.silent.length > 0 && <p className="mt-3 text-sm text-brume">{noAnswer(today.silent)}.</p>}
       </section>
       {today.todo.length > 0 && (
         <section>
@@ -438,7 +441,6 @@ function DayColumn({ today, now }: { today: Today; now: string }) {
           </Link>
         </section>
       )}
-      {today.silent.length > 0 && <p className="text-[0.8125rem] text-brume">Agenda injoignable : {today.silent.join(", ")}.</p>}
       <Link href="/journee" className="mt-auto flex items-center gap-1 text-sm text-brume hover:text-encre">
         Toute la journée <Icon name="droite" className="size-4" />
       </Link>

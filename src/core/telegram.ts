@@ -1,6 +1,6 @@
 import { hostOf, unnumbered } from "./citations";
 import { clip } from "./text";
-import { clock, dayOf, hourOf, longDay, nearDay } from "./time";
+import { clock, dayOf, hourOf, longDay, nearDay, noAnswer } from "./time";
 import type { Day, NewPanel } from "./types";
 
 // What the board shows, told in a Telegram message.
@@ -38,6 +38,7 @@ export function tell(p: NewPanel, today: Day): Told | null {
         if (dayOf(x.at) !== day) lines.push(`${lines.length ? "\n" : ""}**${longDay((day = dayOf(x.at)), today)}**`);
         lines.push(`- ${x.say}`);
       }
+      if (p.silent?.length) lines.push(`${lines.length ? "\n" : `${title}\n\n`}${noAnswer(p.silent)}.`);
       return { text: lines.length ? lines.join("\n") : `${title}\n\nRien de prévu.` };
     }
     case "liste":

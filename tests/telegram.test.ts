@@ -33,3 +33,11 @@ test("un long texte est coupé entre deux paragraphes", () => {
   assert.equal(inPieces("x".repeat(9000)).join("").length, 9000);
   assert.deepEqual(inPieces("  "), []);
 });
+
+test("un agenda qui n'a pas répondu n'est pas un agenda vide", () => {
+  const day = { kind: "agenda" as const, title: "Demain", from: "2026-12-27", to: "2026-12-27", items: [], reminders: [] };
+  assert.equal(tell(day, "2026-12-26")!.text, "**Demain**\n\nRien de prévu.");
+  assert.equal(tell({ ...day, silent: ["Google Agenda"] }, "2026-12-26")!.text, "**Demain**\n\nGoogle Agenda ne répond pas pour le moment.");
+  const some = tell({ ...day, reminders: [{ text: "Carte vitale", at: "2026-12-27T13:30" }], silent: ["Google Agenda", "Cours"] }, "2026-12-26")!.text;
+  assert.match(some, /rappel, Carte vitale\n\nGoogle Agenda et Cours ne répondent pas pour le moment\.$/);
+});

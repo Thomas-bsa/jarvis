@@ -318,7 +318,7 @@ export interface NewsItem {
 
 export type PanelBody =
   | { kind: "tableau"; markdown: string }
-  | { kind: "agenda"; from: Day; to: Day; items: Occurrence[]; reminders: { text: string; at: Local }[] }
+  | { kind: "agenda"; from: Day; to: Day; items: Occurrence[]; reminders: { text: string; at: Local }[]; silent?: string[] }
   | { kind: "liste"; items: { id: string; text: string; done: boolean; due: Day | null; list: string }[] }
   | { kind: "meteo"; weather: Weather }
   | { kind: "actualites"; items: NewsItem[] }

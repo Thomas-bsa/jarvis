@@ -1,9 +1,9 @@
 import "server-only";
 import { retell } from "@/core/recall";
 import { clip } from "@/core/text";
-import { addDays, clock, dayOf, daysWords, hourOf, longDay, nearDay, now, weekdayName } from "@/core/time";
+import { addDays, clock, dayOf, daysWords, hourOf, longDay, nearDay, noAnswer, now, weekdayName } from "@/core/time";
 import type { Profile } from "@/core/types";
-import { agendaBetween, remindersBetween, sayAgenda } from "./agenda";
+import { SOON, agendaBetween, remindersBetween, sayAgenda } from "./agenda";
 import { db } from "./db";
 import { healthForDelta } from "./google/health";
 import { WINGS, completeLink, has, type GoogleLink } from "./google/link";
@@ -128,8 +128,8 @@ export async function context(p: Profile, { talk = null, sentence = null, resume
   const tz = p.city.tz;
   const current = now(tz);
   const today = dayOf(current);
-  const [{ items }, reminders, urgent, { fact, protocol, connection, state }, past, echo, resumed, health, papers] = await Promise.all([
-    agendaBetween(today, addDays(today, 2), p),
+  const [{ items, silent }, reminders, urgent, { fact, protocol, connection, state }, past, echo, resumed, health, papers] = await Promise.all([
+    agendaBetween(today, addDays(today, 2), p, SOON),
     remindersBetween(current, `${addDays(today, 2)}T23:59`, true),
     urgentItems(tz),
     db.several("fact", "protocol", "connection", "state"),
@@ -144,7 +144,12 @@ export async function context(p: Profile, { talk = null, sentence = null, resume
   const calendar = Array.from({ length: 10 }, (_, i) => addDays(today, i + 1)).map((d) => `${weekdayName(d)} ${d}`);
   const blocks = [
     `# Maintenant\n${longDay(today)} ${today.slice(0, 4)}, ${clock(hourOf(current))}, ${p.city.name}. Aujourd'hui = ${today}. Ensuite : ${calendar.join(", ")}.`,
-    `# Agenda jusqu'à après-demain\n${sayAgenda(items, today, addDays(today, 2), today) || "Rien de prévu."}`,
+    `# Agenda jusqu'à après-demain\n${[
+      sayAgenda(items, today, addDays(today, 2), today) || (silent.length ? "" : "Rien de prévu."),
+      silent.length ? `(${noAnswer(silent)} : il manque peut-être des choses. Relis l'agenda avec l'outil avant d'en parler.)` : "",
+    ]
+      .filter(Boolean)
+      .join("\n")}`,
   ];
   if (reminders.length) {
     blocks.push(`# Rappels programmés\n${reminders.slice(0, 8).map((r) => `- ${nearDay(dayOf(r.at), today)} ${clock(hourOf(r.at))} : ${clip(r.text, 100)}`).join("\n")}`);

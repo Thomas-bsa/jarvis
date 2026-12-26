@@ -6,7 +6,7 @@ import { sunTimes } from "@/core/sun";
 import { clip, plural } from "@/core/text";
 import type { Local, Occurrence, Profile } from "@/core/types";
 import type { DialData } from "@/ui/dial";
-import { agendaBetween, remindersBetween } from "./agenda";
+import { SOON, agendaBetween, remindersBetween } from "./agenda";
 import { databaseVariable, db } from "./db";
 import { geminiKey } from "./gemini";
 import { healthBetween } from "./google/health";
@@ -65,7 +65,7 @@ export async function today(profile: Profile): Promise<Today> {
   const tomorrow = addDays(day, 1);
   const horizon = `${tomorrow}T${hourOf(current)}`;
   const [{ items, silent }, reminders, todo, { protocol, brief, device, state }, running, [talk], measured] = await Promise.all([
-    agendaBetween(day, tomorrow, profile),
+    agendaBetween(day, tomorrow, profile, SOON),
     remindersBetween(current, horizon),
     urgentItems(tz),
     db.several("protocol", "brief", "device", "state"),
@@ -89,7 +89,7 @@ export async function today(profile: Profile): Promise<Today> {
   return {
     now: current,
     greeting: `${hour >= 5 && hour < 18 ? "Bonjour" : "Bonsoir"}, ${profile.callMe || profile.name}.`,
-    ahead: ahead(coming, items, reminders, todo, current),
+    ahead: ahead(coming, items, reminders, todo, current, silent),
     dial: {
       events: coming.map((o) => ({ title: o.title, start: o.start, end: endOf(o), linked: Boolean(o.calendar && !o.google?.editable) })),
       reminders: reminders.map((r) => ({ text: r.text, at: r.at })),
@@ -108,7 +108,7 @@ export async function today(profile: Profile): Promise<Today> {
   };
 }
 
-function ahead(coming: Occurrence[], items: Occurrence[], reminders: { text: string; at: Local }[], todo: { due: string | null }[], current: Local): string {
+function ahead(coming: Occurrence[], items: Occurrence[], reminders: { text: string; at: Local }[], todo: { due: string | null }[], current: Local, silent: string[]): string {
   const day = dayOf(current);
   const [first] = coming;
   if (first && first.start <= current) return `En ce moment : ${first.title}, jusqu'à ${clock(hourOf(first.end ?? addMinutes(first.start, 30)))}.`;
@@ -120,7 +120,7 @@ function ahead(coming: Occurrence[], items: Occurrence[], reminders: { text: str
   if (reminders[0]) return `Rappel à ${clock(hourOf(reminders[0].at))} : ${reminders[0].text}`;
   const whole = items.find((o) => o.allDay && covers(o, day));
   const pressing = todo.filter((i) => i.due && i.due <= addDays(day, 1)).length;
-  const calm = whole ? `Aujourd'hui : ${whole.title}.` : "Rien à l'agenda d'ici demain.";
+  const calm = whole ? `Aujourd'hui : ${whole.title}.` : silent.length ? "L'agenda n'a pas pu être lu en entier." : "Rien à l'agenda d'ici demain.";
   return pressing ? `${calm} ${plural(pressing, "chose presse", "choses pressent")}.` : calm;
 }
 
