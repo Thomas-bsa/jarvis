@@ -2,6 +2,7 @@
 // strings ("2026-12-24T08:30"), read in the owner's time zone: a weekly 8:00
 // stays at 8:00 all year, whatever happens to the clocks.
 
+import type { ComputerAction, ComputerState } from "./computer";
 import type { HealthDays, Topic } from "./health";
 
 export type Day = string; // "YYYY-MM-DD"
@@ -333,6 +334,7 @@ export type PanelBody =
   | { kind: "accord"; held: string; what: string; button: string }
   | { kind: "copie"; text: string }
   | { kind: "coller" }
+  | { kind: "ordinateur"; state: ComputerState }
   /** The browser wants a finger for this: here is the button. */
   | { kind: "geste"; why: string; label: string; effect: Effect };
 
@@ -361,6 +363,8 @@ export interface DeviceState {
   volume: number;
   torch: boolean;
   phone: boolean;
+  /** The owner has set up a companion in this browser: Delta may act on the computer itself. */
+  computer?: boolean;
 }
 
 /** Something only the device can do. */
@@ -382,6 +386,8 @@ export type Effect =
   | { do: "plein-ecran"; on: boolean }
   /** A small window that stays above the other applications. */
   | { do: "fenetre"; on: boolean }
+  /** An order for the computer itself, carried by its companion. */
+  | { do: "ordinateur"; action: ComputerAction; value: string }
   | { do: "effacer" }
   | { do: "page"; path: string }
   /** Something goes on without Delta: say when it is done. */

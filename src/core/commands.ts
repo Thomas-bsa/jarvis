@@ -15,7 +15,7 @@ export interface Command {
   also?: string;
 }
 
-export type GroupId = "aussitot" | "protocoles" | "journee" | "memoire" | "web" | "courrier" | "apprendre" | "delta" | "pages";
+export type GroupId = "aussitot" | "ordinateur" | "protocoles" | "journee" | "memoire" | "web" | "courrier" | "apprendre" | "delta" | "pages";
 export interface Group {
   id: GroupId;
   title: string;
@@ -116,6 +116,26 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    id: "ordinateur",
+    title: "Sur l'ordinateur, avec le compagnon",
+    items: [
+      { label: "Mets la musique en pause", also: "lecture reprendre spotify youtube vidéo son" },
+      { label: "Chanson suivante", also: "musique piste morceau précédente" },
+      { label: "Volume de l'ordinateur à 40 %", also: "son monter baisser" },
+      { label: "Coupe le son de l'ordinateur", also: "muet silence rétablir" },
+      { label: "Luminosité à 60 %", also: "écran monter baisser" },
+      { label: "Ouvre YouTube", also: "site application lancer netflix spotify gmail" },
+      { label: "Ouvre l'application", open: true, also: "lancer logiciel programme démarrer" },
+      { label: "Ferme l'application", open: true, also: "quitter logiciel programme" },
+      { label: "Ouvre le fichier", open: true, also: "document trouver chercher cv pdf photo" },
+      { label: "Ouvre les réglages Bluetooth", also: "wifi son affichage stockage démarrage mises à jour batterie paramètres windows" },
+      { label: "Comment va mon ordinateur ?", also: "état batterie disque mémoire lent place" },
+      { label: "Verrouille l'ordinateur", also: "session écran bloquer" },
+      { label: "Mets l'ordinateur en veille", also: "endormir" },
+      { label: "Éteins l'ordinateur", also: "redémarrer arrêter" },
+    ],
+  },
+  {
     id: "delta",
     title: "Régler Delta",
     items: [
@@ -144,6 +164,7 @@ export const GROUPS: Group[] = [
       { label: "Couleur et forme", path: section("apparence"), also: "réglages apparence visage orbe" },
       { label: "Google Agenda, Gmail et Google Health", path: section("google"), also: "réglages relier connecter compte" },
       { label: "Telegram", path: section("telegram"), also: "réglages robot messagerie" },
+      { label: "Agir sur l'ordinateur", path: PAGES.ordinateur, also: "réglages compagnon programme windows mac" },
       { label: "IA de secours", path: section("secours"), also: "réglages groq openrouter mistral openai gemma quota clé" },
       { label: "Ajouter un appareil", path: section("acces"), also: "réglages qr code téléphone ordinateur connecter accès" },
       { label: "Diagnostic", path: section("diagnostic"), also: "réglages panne problème vérifier" },
@@ -177,8 +198,8 @@ export function look(groups: Group[], words: string): Group[] {
 }
 
 /** The whole list, for this owner. */
-export const commandsFor = ({ health, protocols }: { health: boolean; protocols: string[] }): Group[] =>
-  GROUPS.map((g) => {
+export const commandsFor = ({ health, protocols, phone = false }: { health: boolean; protocols: string[]; phone?: boolean }): Group[] =>
+  GROUPS.filter((g) => !phone || g.id !== "ordinateur").map((g) => {
     if (g.id === "protocoles") return { ...g, items: protocols.map((name) => ({ label: name, say: `Lance le protocole « ${name} ».`, also: "protocole routine lancer" })) };
     return health ? g : { ...g, items: g.items.filter((c) => c.path !== PAGES.sante && !/dormi|de pas/.test(c.label)) };
   });

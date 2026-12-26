@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV === "development";
 
+// The companion that the owner may start on their own computer (src/core/computer.ts).
+const companion = "http://127.0.0.1:48231";
+
 // The only outside address the browser talks to. DELTA_GEMINI_URL is for tests.
 const voice = [process.env.DELTA_GEMINI_URL || "https://generativelanguage.googleapis.com"]
   .map((u) => new URL(u).origin)
@@ -17,7 +20,7 @@ const policy = [
   "img-src 'self' data: blob: https://upload.wikimedia.org",
   "font-src 'self' data:",
   "media-src 'self' blob: data:",
-  `connect-src 'self' ${voice}${dev ? " ws:" : ""}`,
+  `connect-src 'self' ${voice} ${companion}${dev ? " ws:" : ""}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

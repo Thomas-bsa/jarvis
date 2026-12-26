@@ -11,6 +11,7 @@ import { IconButton } from "./kit";
 
 const ICONS: Record<GroupId, IconName> = {
   aussitot: "minuteur",
+  ordinateur: "ordinateur",
   protocoles: "protocoles",
   journee: "journee",
   memoire: "memoire",
@@ -70,7 +71,7 @@ function Box({ health, protocols }: PaletteProps) {
   const [at, setAt] = useState(0);
   /** The beginning of a sentence that the owner is finishing. */
   const [begun, setBegun] = useState("");
-  const all = useMemo(() => commandsFor({ health, protocols }), [health, protocols]);
+  const all = useMemo(() => commandsFor({ health, protocols, phone: isPhone() }), [health, protocols]);
 
   const free = text.trim();
   const finishing = Boolean(begun) && text.startsWith(begun);

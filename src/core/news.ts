@@ -33,6 +33,7 @@ export const RELEASES: Release[] = [
       { title: "Des protocoles qui se déclenchent", text: "Avec ta phrase (« Je rentre »), au lever du soleil, avant un rendez-vous, ou depuis un raccourci Siri.", path: "/protocoles" },
       { title: "Une apparence à ton goût", text: "Sept couleurs, et trois formes : le delta, l'orbe ou le visage.", say: "Montre ton visage" },
       { title: "Mode concentration, interprète", text: "Une petite étape à la fois quand l'esprit se disperse, et la traduction en direct entre deux personnes.", say: "Sois mon interprète en anglais" },
+      { title: "Ton ordinateur obéit", text: "Musique, son, luminosité, applications, fichiers, verrouillage : lance le compagnon sur ton ordinateur, et Delta s'en occupe.", path: PAGES.ordinateur },
       { title: "Une IA de secours", text: "Quand les demandes gratuites de Gemini sont épuisées, Delta continue avec une autre IA.", path: "/reglages#secours" },
       { title: "Un autre appareil en un instant", text: "Vise un code avec ton téléphone pour y ouvrir Delta, sans rien taper.", path: "/reglages#acces" },
       { title: "Tout est écrit", text: "Le journal garde la trace de chaque action, et ce qui supprime ou envoie demande toujours ton accord.", path: PAGES.journal },

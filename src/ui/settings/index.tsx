@@ -16,6 +16,7 @@ import { Page, Section } from "../page";
 import { Access, type OpenDevice } from "./access";
 import { Alerts, type ClockState } from "./alerts";
 import { Calendars, type LinkedCalendar } from "./calendars";
+import { Computer } from "./computer";
 import { Google } from "./google";
 import { Installation } from "./installation";
 import { Privacy } from "./privacy";
@@ -49,6 +50,7 @@ const PLACES: [string, string][] = [
   ["google", "Google"],
   ["telegram", "Telegram"],
   ["agendas", "Autres agendas"],
+  ["ordinateur", "Ordinateur"],
   ["secours", "IA de secours"],
   ["donnees", "Données"],
   ["acces", "Accès"],
@@ -176,6 +178,7 @@ export function SettingsPage({ profile, calendars, google, ending, telegram, spa
           <Google google={google} ending={ending} trial={trial} speaks={p.health} onSpeaks={(health) => change({ health })} />
           <Telegram telegram={telegram} trial={trial} />
           <Calendars calendars={calendars} />
+          <Computer />
           <Spares spares={spares} />
           <Privacy profile={p} onChange={change} />
           <Access devices={devices} minCode={minCode} />

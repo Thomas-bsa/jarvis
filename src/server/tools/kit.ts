@@ -37,7 +37,9 @@ export interface Tool {
   /** Set when Delta keeps talking while the tool works: how the answer lands. */
   timing?: Timing;
   /** Cannot be undone: says what is about to happen, and waits for the owner's word. */
-  asks?(args: Args): string | null;
+  asks?(args: Args, ctx: ToolContext): string | null;
+  /** The owner's own words may already be the order, with no question left to ask. By default, those of a removal. */
+  orders?(said: string | null | undefined): boolean;
   run(args: Args, ctx: ToolContext): Promise<ToolResult>;
 }
 

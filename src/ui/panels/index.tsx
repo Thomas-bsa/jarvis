@@ -10,6 +10,7 @@ import { engine } from "../engine";
 import { Icon, SkyIcon } from "../icons";
 import { Button, IconButton, useAct } from "../kit";
 import { Approval, Copyable, Draft, Mail, Mails, Paste, Web } from "./answers";
+import { CheckUp } from "./computer";
 
 // What Delta puts in front of you while it speaks.
 
@@ -104,6 +105,13 @@ function Content({ panel, today }: { panel: Panel; today: string }) {
       return <Copyable panel={panel} />;
     case "coller":
       return <Paste />;
+    case "ordinateur":
+      return (
+        <div>
+          {panel.state.systeme && <p className="mb-1 text-sm text-brume">{panel.state.systeme}</p>}
+          <CheckUp state={panel.state} />
+        </div>
+      );
     case "geste":
       return (
         <div>

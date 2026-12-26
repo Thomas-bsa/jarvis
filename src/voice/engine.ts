@@ -1,13 +1,15 @@
+import { FINAL, type ComputerAction } from "@/core/computer";
 import { Gate, spoken, type Slice } from "@/core/gate";
 import { PAGES, instant, sameWords, type Order } from "@/core/instant";
 import { UNREACHED } from "@/core/lines";
 import { DEFAULT_LOOK } from "@/core/look";
 import { scrub } from "@/core/secrets";
 import { clock, dayOf, hourOf, longDay, now as nowIn } from "@/core/time";
-import type { Effect, Line, LiveTicket, Look, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
+import type { DeviceState, Effect, Line, LiveTicket, Look, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { Torch, battery, batteryWords, deviceState, fullScreen, savePicture } from "./appareil";
 import { AudioDesk, readWav } from "./audio";
 import { Notebook } from "./carnet";
+import { hasCompanion, orderComputer } from "./compagnon";
 import { DirectLine } from "./direct";
 import { NameWatch, canListenForName } from "./eveil";
 import { Eyes, readPhoto, type Facing, type Sight } from "./eyes";
@@ -115,6 +117,9 @@ const VOLUME_KEY = "delta-volume";
 const QUIET: Slice = { pcm: new Int16Array(640), level: 0 };
 /** For the ear to be ready. After that, everybody is heard. */
 const EAR_READY = 6000;
+
+/** Tools whose answer depends on what this device is, and can do. */
+const ABOUT_DEVICE = new Set(["appareil", "ordinateur", "ordinateur_arret"]);
 
 let counter = 0;
 
@@ -823,7 +828,7 @@ export class Engine {
     this.running.set(key, { stop, name: call.name });
     try {
       if (this.guarded.has(call.name)) await this.wordsIn();
-      const appareil = call.name === "appareil" ? await this.device() : undefined;
+      const appareil = ABOUT_DEVICE.has(call.name) ? await this.device() : undefined;
       const r = await post<ToolResult & { timing?: ToolAnswer["timing"] }>(
         "/api/outil",
         { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id, appareil, ...this.exchange() },
@@ -831,9 +836,11 @@ export class Engine {
       );
       if (run !== this.run) return null;
       if (r.panel) this.show(r.panel);
-      if (r.effect) this.effect(r.effect);
+      // The computer answers for itself, and Delta repeats what it said.
+      const done = r.effect?.do === "ordinateur" ? await this.computer(r.effect.action, r.effect.value) : null;
+      if (r.effect && !done) this.effect(r.effect);
       if (r.changed) this.setup?.refresh();
-      return { id: call.id, name: call.name, ok: r.ok, message: r.message, timing: r.timing };
+      return { id: call.id, name: call.name, ok: done?.ok ?? r.ok, message: done?.message ?? r.message, timing: r.timing };
     } catch (e) {
       if (stop.signal.aborted) return null;
       return { id: call.id, name: call.name, ok: false, message: `L'outil n'a pas répondu : ${(e as Error).message}` };
@@ -961,6 +968,9 @@ export class Engine {
       case "fenetre":
         void this.float(e.on, touched);
         break;
+      case "ordinateur":
+        void this.computer(e.action, e.value).then((done) => done.ok || this.report(done.message));
+        break;
       case "effacer":
         this.store.set({ panels: [] });
         break;
@@ -982,8 +992,18 @@ export class Engine {
     else this.tell(words, "souci");
   }
 
-  device() {
-    return deviceState(this.state.volume, this.state.torch);
+  async device(): Promise<DeviceState> {
+    return { ...(await deviceState(this.state.volume, this.state.torch)), computer: hasCompanion() };
+  }
+
+  /** The machine around the browser, through its companion. */
+  private async computer(action: ComputerAction, value: string): Promise<{ ok: boolean; message: string }> {
+    // The question asked before turning it off has its answer.
+    if ((FINAL as readonly ComputerAction[]).includes(action)) this.effect({ do: "regle" });
+    const done = await orderComputer(action, value);
+    if (done.state) this.show({ kind: "ordinateur", title: done.state.nom, state: done.state });
+    if (done.refusal === "cle") this.needsTouch(done.message, "Ouvrir les réglages", { do: "page", path: PAGES.ordinateur });
+    return done;
   }
 
   setVolume(to: number) {
@@ -1040,7 +1060,7 @@ export class Engine {
       else this.say(say, false, text.trim());
       return true;
     }
-    const order = instant(text);
+    const order = instant(text, hasCompanion());
     if (!order) return false;
     if (aloud) this.audio.unlock();
     void this.obey(order).then((answer) => {
@@ -1132,6 +1152,8 @@ export class Engine {
       case "visite":
         this.visit();
         return "";
+      case "ordinateur":
+        return (await this.computer(o.action, o.value)).message;
     }
   }
 

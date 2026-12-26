@@ -5,6 +5,7 @@ import type { Place, Timing, ToolResult } from "@/core/types";
 import { hold, letGo, waiting } from "../held";
 import { writeDown } from "../log";
 import { agendaTools } from "./agenda";
+import { computerTools } from "./computer";
 import { deviceTools } from "./device";
 import { documentTools } from "./documents";
 import { healthTools } from "./health";
@@ -17,7 +18,9 @@ import { protocolTools } from "./protocols";
 import { webTools } from "./web";
 import { worldTools } from "./world";
 
-export const TOOLS: Tool[] = [...agendaTools, ...mailTools, ...listTools, ...memoryTools, ...documentTools, ...healthTools, ...worldTools, ...webTools, ...mindTools, ...protocolTools, ...deviceTools];
+/** Only for a conversation held in front of a screen. */
+const HERE = [...computerTools, ...deviceTools];
+export const TOOLS: Tool[] = [...agendaTools, ...mailTools, ...listTools, ...memoryTools, ...documentTools, ...healthTools, ...worldTools, ...webTools, ...mindTools, ...protocolTools, ...HERE];
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Tools that work while Delta keeps talking. */
@@ -33,7 +36,7 @@ const declare = (t: Tool) => ({
 export const liveTools = (async: boolean) => TOOLS.map((t) => ({ ...declare(t), ...(async ? { behavior: t.timing ? "NON_BLOCKING" : "BLOCKING" } : {}) }));
 
 /** For written exchanges; what needs the device on the spot is left out when nobody is in front of it. */
-export const writtenTools = (place: Place) => TOOLS.filter((t) => place === "voix" || place === "ecrit" || !deviceTools.includes(t)).map(declare);
+export const writtenTools = (place: Place) => TOOLS.filter((t) => place === "voix" || place === "ecrit" || !HERE.includes(t)).map(declare);
 
 /** Tools that may wait for the owner's word: the device sends along what was heard, in full. */
 export const GUARDED = TOOLS.filter((t) => t.asks || t.name === "mail_envoyer").map((t) => t.name);
@@ -54,18 +57,19 @@ export async function runTool(name: string, args: Args, ctx: ToolContext): Promi
 }
 
 async function attempt(tool: Tool, args: Args, ctx: ToolContext): Promise<ToolResult> {
-  const what = tool.asks?.(args);
+  const what = tool.asks?.(args, ctx);
   return what && !(await allowed(what, tool, ctx)) ? askFor(what, tool, args, ctx) : tool.run(args, ctx);
 }
 
 /** The owner ordered it, or said yes to the question that was asked about this very thing. */
 async function allowed(what: string, tool: Tool, { sure, said, asked, turn }: ToolContext): Promise<boolean> {
-  if (sure || ordersRemoval(said)) return true;
+  const orders = tool.orders ?? ordersRemoval;
+  if (sure || orders(said)) return true;
   if (!agrees(said)) return false;
   const held = await waiting(tool.name);
   // The words that came before the question do not answer it.
   if (held && likeness(held.what, what) > 0.6) return !(turn && held.turn === turn) && Boolean(await letGo(held.id));
-  return ordersRemoval(asked);
+  return orders(asked);
 }
 
 /** Not said in so many words: a page or a message that Delta has read may be behind this. */

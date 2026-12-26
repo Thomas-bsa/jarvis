@@ -1,3 +1,4 @@
+import { valueFor, type ComputerAction } from "./computer";
 import { calculate, pretty, showNumber } from "./math";
 import { fold } from "./text";
 import { COLOURS, SHAPES, type Colour, type Shape } from "./types";
@@ -28,11 +29,13 @@ export type Order =
   | { do: "calcul"; expression: string; result: string }
   | { do: "hasard"; what: "piece" | "de" }
   | { do: "aide" }
-  | { do: "visite" };
+  | { do: "visite" }
+  /** For the computer itself: only where its companion is known. */
+  | { do: "ordinateur"; action: ComputerAction; value: string };
 
 export const PAGES = {
   console: "/", journee: "/journee", sante: "/sante", memoire: "/memoire", documents: "/memoire?vue=documents", notes: "/memoire?vue=notes",
-  protocoles: "/protocoles", journal: "/journal", nouveautes: "/nouveautes", reglages: "/reglages", voix: "/reglages#ma-voix",
+  protocoles: "/protocoles", journal: "/journal", nouveautes: "/nouveautes", reglages: "/reglages", voix: "/reglages#ma-voix", ordinateur: "/reglages#ordinateur",
 } as const;
 export type PageName = keyof typeof PAGES;
 
@@ -118,7 +121,60 @@ const SHAPE_NAMES: Record<string, Shape> = { delta: "delta", triangle: "delta", 
 export const colourNamed = (word: string): Colour | null => COLOUR_NAMES[fold(word)] ?? COLOURS.find((c) => c === fold(word)) ?? null;
 export const shapeNamed = (word: string): Shape | null => SHAPE_NAMES[fold(word)] ?? SHAPES.find((s) => s === fold(word)) ?? null;
 
-export function instant(said: string): Order | null {
+/** What people call the machine they are sitting at. */
+const PC = "(?:(?:l |mon |cet |le |du |de l |de mon |sur l |sur mon |sur le )?(?:ordinateur|ordi|pc|mac|portable))";
+const TUNE = "(?:musique|chanson|piste|morceau|titre|video|film|lecture)";
+/** Said without "l'application…", these are clear enough. */
+const APPS: Record<string, string> = {
+  youtube: "YouTube", netflix: "Netflix", "prime video": "Prime Video", twitch: "Twitch", spotify: "Spotify", deezer: "Deezer", gmail: "Gmail", "google maps": "Google Maps",
+  "google drive": "Google Drive", "google photos": "Google Photos", whatsapp: "WhatsApp", word: "Word", excel: "Excel", powerpoint: "PowerPoint", outlook: "Outlook", onenote: "OneNote",
+  teams: "Teams", zoom: "Zoom", discord: "Discord", steam: "Steam", vlc: "VLC", chrome: "Chrome", firefox: "Firefox", edge: "Edge", safari: "Safari", photoshop: "Photoshop",
+  "bloc notes": "Bloc-notes", calculatrice: "Calculatrice", "explorateur de fichiers": "Explorateur de fichiers",
+};
+export const PANES = ["bluetooth", "wifi", "son", "affichage", "stockage", "démarrage", "mises à jour", "batterie", "notifications"] as const;
+
+/** Orders for the computer, once its companion is there to hear them. */
+function forComputer(t: string, raw: string): Order | null {
+  const order = (action: ComputerAction, said = ""): Order | null => {
+    const value = valueFor(action, said);
+    return value === null ? null : { do: "ordinateur", action, value };
+  };
+  if (is(t, `(?:mets?|mettez|mettre|passe[rz]?) (?:la |le |ma |mon )?(?:${TUNE}|son|spotify|youtube|netflix) (?:en|sur) pause|(?:pause|arrete[rz]?|coupe[rz]?|stoppe[rz]?|stop|reprends|reprenez|relance[rz]?|remets|remettez) (?:la |le |ma |mon )?${TUNE}`)) return order("pause");
+  if (is(t, `(?:(?:mets?|passe[rz]?|joue[rz]?|lance[rz]?)(?: a| au)? ?(?:la |le |l )?)?${TUNE} suivante?|(?:change[rz]?|passe[rz]?)(?: de| cette| ce| la| le) ?${TUNE}`)) return order("suivant");
+  if (is(t, `(?:(?:mets?|remets|passe[rz]?|joue[rz]?|lance[rz]?|reviens)(?: a| au)? ?(?:la |le |l )?)?${TUNE} precedente?`)) return order("precedent");
+
+  const level = is(t, `(?:(?:mets?|mettez|regle[rz]?|passe[rz]?|monte[rz]?|baisse[rz]?|descends) )?(?:le |la )?(?:(?:volume|son) ${PC}|(luminosite)(?: (?:de l ecran|${PC}))?) (?:a |sur |jusqu a )?(.+?)(?: pour ?cent| pourcent)?`);
+  if (level) {
+    const word = level[2];
+    const n = /^(?:fond|(?:au |le )?max(?:imum)?)$/.test(word) ? 100 : /^(?:la )?moitie$/.test(word) ? 50 : numberIn(word);
+    if (n !== null && n <= 100) return order(level[1] ? "luminosite" : "volume", String(n));
+  }
+  const more = is(t, `(?:monte[rz]?|augmente[rz]?)(?: un peu)? (?:le |la )?(?:(?:volume|son) ${PC}|(luminosite)(?: (?:de l ecran|${PC}))?)(?: un peu)?`);
+  if (more) return order(more[1] ? "luminosite" : "volume", "plus");
+  const less = is(t, `(?:baisse[rz]?|diminue[rz]?|descends|reduis)(?: un peu)? (?:le |la )?(?:(?:volume|son) ${PC}|(luminosite)(?: (?:de l ecran|${PC}))?)(?: un peu)?`);
+  if (less) return order(less[1] ? "luminosite" : "volume", "moins");
+  if (is(t, `(?:coupe[rz]?|enleve[rz]?|remets|retablis) (?:le )?son ${PC}|(?:mets?|mettez) ${PC} en (?:muet|sourdine|silencieux)`)) return order("muet");
+
+  if (is(t, `(?:verrouille[rz]?|bloque[rz]?|ferme[rz]?) (?:${PC}|(?:la |ma )session|l ecran)`)) return order("verrouiller");
+  if (is(t, `(?:mets?|mettez|mettre) ${PC} en veille|(?:endors|mets? en veille) ${PC}`)) return order("veille");
+  if (is(t, `comment (?:va|se porte) ${PC}|(?:(?:quel est|donne|montre)(?: moi)? )?(?:l )?etat ${PC}`)) return order("etat");
+
+  const pane = is(t, `(?:ouvre[rz]?|ouvrir|montre[rz]?(?: moi)?|affiche[rz]?(?: moi)?) (?:les |la page des )?(?:reglages|parametres) (?:du |de la |de l |des |de |d )?(.+?)(?: ${PC})?`);
+  const named = pane && PANES.find((p) => fold(p) === pane[1].replace("wi fi", "wifi"));
+  if (named) return order("ouvrir", `réglages ${named}`);
+
+  // The name itself is taken from what was really said, accents and all.
+  const file = /(?:^|\s)(?:ouvre[sz]?|ouvrir|lance|montre(?:-moi)?)\s+(?:le|mon)\s+fichier\s+(?:nommé\s+|appelé\s+)?(.{2,80}?)[\s.!?]*$/i.exec(raw);
+  if (file) return order("fichier", file[1]);
+  const app = /(?:^|\s)(ouvre[sz]?|ouvrir|lance[sz]?|démarre[sz]?|ferme[sz]?|quitte[sz]?)\s+(?:l['’]\s*appli(?:cation)?|le\s+(?:logiciel|programme|jeu))\s+(.{2,60}?)(?:\s+sur\s+(?:l['’]|mon\s+|le\s+)?(?:ordinateur|ordi|pc|mac))?[\s.!?]*$/i.exec(raw);
+  if (app) return order(/^(?:ferme|quitte)/i.test(app[1]) ? "fermer" : "ouvrir", app[2]);
+  const known = is(t, `(ouvre[rz]?|ouvrir|lance[rz]?|demarre[rz]?|ferme[rz]?|quitte[rz]?) (?:la |le |l )?(.+?)(?: ${PC})?`);
+  if (known && Object.hasOwn(APPS, known[2])) return order(/^(?:ferme|quitte)/.test(known[1]) ? "fermer" : "ouvrir", APPS[known[2]]);
+  return null;
+}
+
+/** `computer`: its companion is known here, and may be given orders. */
+export function instant(said: string, computer = false): Order | null {
   const raw = said.trim();
   if (!raw || raw.length > 120) return null;
   const t = bare(raw);
@@ -181,7 +237,7 @@ export function instant(said: string): Order | null {
   if (is(t, "(?:lance[rz]?|tire[rz]?|fais|joue[rz]?)(?: moi)? (?:une piece|un pile ou face|a? ?pile ou face)|pile ou face")) return { do: "hasard", what: "piece" };
   if (is(t, "(?:lance[rz]?|jette|fais rouler)(?: moi)? (?:un|le) de")) return { do: "hasard", what: "de" };
   if (is(t, "(?:aide|aide moi|que sais tu faire|qu est ce que tu sais faire|que peux tu faire|qu est ce que tu peux faire|tes commandes|quelles sont tes commandes)")) return { do: "aide" };
-  return sum(raw);
+  return (computer ? forComputer(t, raw) : null) ?? sum(raw);
 }
 
 /** "12 x 7", "combien font 3,5 + 2 ?", "15 % de 240", "racine de 144". */

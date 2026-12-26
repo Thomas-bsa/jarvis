@@ -1,0 +1,350 @@
+# Le compagnon de Delta, pour Windows.
+#
+# Tant que cette fenêtre reste ouverte, Delta peut agir sur cet ordinateur, depuis le
+# navigateur où tu as pris ce fichier : musique, son, luminosité, ouvrir ou fermer une
+# application, retrouver un document, dire comment va la machine, la verrouiller, la mettre
+# en veille, la redémarrer ou l'éteindre. Rien d'autre : tout ce qu'il sait faire est écrit
+# plus bas, et il ne peut ni lire le contenu de tes fichiers, ni les changer.
+#
+# Il n'écoute que cet ordinateur (127.0.0.1), ne répond qu'à ton adresse de Delta, et
+# seulement avec la clé ci-dessous. Ne donne ce fichier à personne.
+
+$Adresse = '__ADRESSE__'
+$Cle = '__CLE__'
+$Port = 48231
+$Titre = 'Compagnon de Delta'
+
+$ErrorActionPreference = 'Stop'
+
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+  Write-Host "Windows bride les programmes de ce genre sur cet ordinateur (Contrôle intelligent des applications, ou réglage d'une entreprise)."
+  Write-Host "Le compagnon ne peut pas y fonctionner."
+  [void](Read-Host 'Entrée pour fermer')
+  exit 1
+}
+
+# ---------- Ce qu'il sait faire ----------
+
+# Une phrase à dire quand cela ne marche pas.
+$script:Refus = $null
+function Refuser([string]$Phrase) { $script:Refus = $Phrase; throw $Phrase }
+
+# Les touches multimédias, comme sur un clavier.
+Add-Type -Namespace Delta -Name Clavier -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte touche, byte code, uint etat, UIntPtr plus);'
+function Touche([byte]$Code, [int]$Fois = 1) {
+  for ($i = 0; $i -lt $Fois; $i++) {
+    [Delta.Clavier]::keybd_event($Code, 0, 0, [UIntPtr]::Zero)
+    [Delta.Clavier]::keybd_event($Code, 0, 2, [UIntPtr]::Zero)
+  }
+}
+
+function Nombre([string]$Texte) {
+  if ($Texte -notmatch '^[0-9]{1,3}$') { Refuser 'Il me faut un nombre entre 0 et 100.' }
+  return [math]::Min(100, [int]$Texte)
+}
+
+function Volume([string]$Valeur) {
+  if ($Valeur -eq 'plus') { Touche 175 5; return 'Son monté.' }
+  if ($Valeur -eq 'moins') { Touche 174 5; return 'Son baissé.' }
+  $n = Nombre $Valeur
+  # Chaque touche vaut deux pour cent : jusqu'à zéro, puis jusqu'au bon niveau.
+  Touche 174 50
+  Touche 175 ([int][math]::Round($n / 2))
+  return "Son de l'ordinateur à $n %."
+}
+
+function Luminosite([string]$Valeur) {
+  $n = $null
+  if ($Valeur -ne 'plus' -and $Valeur -ne 'moins') { $n = Nombre $Valeur }
+  try {
+    if ($null -eq $n) {
+      $avant = [int](Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness
+      $n = [math]::Max(0, [math]::Min(100, $avant + $(if ($Valeur -eq 'plus') { 20 } else { -20 })))
+    }
+    $ecrans = @(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods)
+    if (-not $ecrans.Count) { throw 'aucun' }
+    foreach ($e in $ecrans) { [void](Invoke-CimMethod -InputObject $e -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte]$n }) }
+  } catch {
+    Refuser 'Cet écran ne se laisse pas régler par Windows. Un écran séparé a ses propres boutons.'
+  }
+  return "Luminosité à $n %."
+}
+
+# Un nom dit à voix haute n'a ni accents, ni tirets : il ne reste que lettres et chiffres.
+function Simple([string]$Texte) {
+  return ($Texte.Normalize([Text.NormalizationForm]::FormD) -replace '\p{M}', '' -replace '[^\p{L}\p{N}]+', ' ').ToLowerInvariant().Trim()
+}
+
+# Les seules adresses et pages de réglages qu'il ouvre. Aucune autre ne peut lui être dictée.
+$Lieux = @{
+  'youtube' = 'https://www.youtube.com/'
+  'netflix' = 'https://www.netflix.com/'
+  'prime video' = 'https://www.primevideo.com/'
+  'twitch' = 'https://www.twitch.tv/'
+  'spotify' = 'https://open.spotify.com/'
+  'deezer' = 'https://www.deezer.com/'
+  'google' = 'https://www.google.com/'
+  'gmail' = 'https://mail.google.com/'
+  'google agenda' = 'https://calendar.google.com/'
+  'google drive' = 'https://drive.google.com/'
+  'google maps' = 'https://www.google.com/maps'
+  'google photos' = 'https://photos.google.com/'
+  'whatsapp' = 'https://web.whatsapp.com/'
+  'wikipedia' = 'https://fr.wikipedia.org/'
+  'reglages bluetooth' = 'ms-settings:bluetooth'
+  'reglages wifi' = 'ms-settings:network-wifi'
+  'reglages wi fi' = 'ms-settings:network-wifi'
+  'reglages son' = 'ms-settings:sound'
+  'reglages affichage' = 'ms-settings:display'
+  'reglages stockage' = 'ms-settings:storagesense'
+  'reglages demarrage' = 'ms-settings:startupapps'
+  'reglages mises a jour' = 'ms-settings:windowsupdate'
+  'reglages batterie' = 'ms-settings:powersleep'
+  'reglages notifications' = 'ms-settings:notifications'
+}
+
+# Une application du menu Démarrer, sinon un des lieux ci-dessus.
+function Ouvrir([string]$Nom) {
+  $mot = Simple $Nom
+  if ($mot.Length -lt 2) { Refuser 'Ouvrir quoi ?' }
+  $toutes = @(Get-StartApps | Where-Object { (Simple $_.Name) -notmatch 'desinstall|uninstall' } | Sort-Object { $_.Name.Length })
+  $app = $toutes | Where-Object { (Simple $_.Name) -eq $mot } | Select-Object -First 1
+  if (-not $app -and $Lieux.ContainsKey($mot)) {
+    Start-Process $Lieux[$mot]
+    return "J'ouvre $Nom."
+  }
+  if (-not $app) { $app = $toutes | Where-Object { (Simple $_.Name).StartsWith($mot) } | Select-Object -First 1 }
+  if (-not $app) { $app = $toutes | Where-Object { (Simple $_.Name).Contains($mot) } | Select-Object -First 1 }
+  if (-not $app) { Refuser "Je ne trouve pas « $Nom » dans le menu Démarrer." }
+  Start-Process ('shell:AppsFolder\' + $app.AppID)
+  return "J'ouvre $($app.Name)."
+}
+
+# Comme un clic sur la croix : l'application peut encore demander s'il faut enregistrer.
+function Fermer([string]$Nom) {
+  $mot = Simple $Nom
+  if ($mot.Length -lt 3) { Refuser 'Fermer quoi ?' }
+  # Ni le bureau de Windows, ni ce compagnon.
+  $fenetres = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -ne 'explorer' -and $_.MainWindowTitle -ne $Titre } | Where-Object {
+      (Simple "$($_.Description)").Contains($mot) -or (Simple $_.ProcessName).Contains($mot) -or (Simple "$($_.MainWindowTitle)").EndsWith($mot)
+    })
+  if (-not $fenetres.Count) { Refuser "« $Nom » n'est pas ouvert." }
+  foreach ($f in $fenetres) { [void]$f.CloseMainWindow() }
+  return "Je ferme $Nom."
+}
+
+# Uniquement des documents, des images, du son et des vidéos : jamais un programme.
+$Sortes = @('.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt', '.md', '.xls', '.xlsx', '.ods', '.csv', '.ppt', '.pptx', '.odp', '.epub',
+  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.mp3', '.m4a', '.wav', '.flac', '.mp4', '.mov', '.mkv', '.avi')
+
+# Cherche par le nom, dans les dossiers habituels. Un seul trouvé : il l'ouvre.
+function Fichier([string]$Nom) {
+  $mots = @((Simple $Nom) -split ' ' | Where-Object { $_ })
+  if (-not $mots.Count -or ($mots -join '').Length -lt 2) { Refuser 'Quel fichier ?' }
+  $dossiers = @('Desktop', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos') | ForEach-Object { [Environment]::GetFolderPath($_) }
+  $dossiers += Join-Path $HOME 'Downloads'
+  $dossiers = @($dossiers | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
+  $fin = (Get-Date).AddSeconds(8)
+  $vus = @{}
+  $trouves = New-Object System.Collections.ArrayList
+  foreach ($dossier in $dossiers) {
+    Get-ChildItem -LiteralPath $dossier -File -Recurse -Depth 6 -ErrorAction SilentlyContinue | ForEach-Object {
+      if ((Get-Date) -gt $fin) { break }
+      if ($vus.ContainsKey($_.FullName) -or $Sortes -notcontains $_.Extension.ToLowerInvariant()) { return }
+      $vus[$_.FullName] = $true
+      $simple = Simple $_.Name
+      foreach ($m in $mots) { if (-not $simple.Contains($m)) { return } }
+      [void]$trouves.Add($_)
+    }
+  }
+  if (-not $trouves.Count) { Refuser "Aucun fichier de ce nom sur le Bureau, dans Documents, Téléchargements, Images, Musique ou Vidéos." }
+  $rangs = @($trouves | Sort-Object LastWriteTime -Descending)
+  $exact = @($rangs | Where-Object { (Simple $_.BaseName) -eq (Simple $Nom) -or (Simple $_.Name) -eq (Simple $Nom) })
+  if ($rangs.Count -gt 1 -and $exact.Count -ne 1) {
+    $liste = ($rangs | Select-Object -First 5 | ForEach-Object { "« $($_.Name) » ($($_.LastWriteTime.ToString('dd/MM/yyyy')))" }) -join ', '
+    Refuser "J'en trouve $($rangs.Count), du plus récent au plus ancien : $liste. Lequel ouvrir ?"
+  }
+  $f = $rangs[0]
+  if ($exact.Count -eq 1) { $f = $exact[0] }
+  Invoke-Item -LiteralPath $f.FullName
+  return "J'ouvre « $($f.Name) »."
+}
+
+function Etat {
+  $os = Get-CimInstance -ClassName Win32_OperatingSystem
+  $etat = [ordered]@{
+    nom = "$env:COMPUTERNAME"
+    systeme = ($os.Caption -replace '^Microsoft ', '')
+    memoire = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+    memoire_libre = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+    heures = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalHours, 1)
+  }
+  $disque = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'" | Select-Object -First 1
+  if ($disque) {
+    $etat.disque = [math]::Round($disque.Size / 1GB, 1)
+    $etat.disque_libre = [math]::Round($disque.FreeSpace / 1GB, 1)
+  }
+  $batterie = Get-CimInstance -ClassName Win32_Battery | Select-Object -First 1
+  if ($batterie) {
+    $etat.batterie = [math]::Min(100, [int]$batterie.EstimatedChargeRemaining)
+    $etat.secteur = ($batterie.BatteryStatus -ne 1)
+  }
+  $etat.gourmands = @(Get-Process | Group-Object ProcessName | ForEach-Object {
+      [ordered]@{ nom = $_.Name; mo = [math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }
+    } | Sort-Object { $_.mo } -Descending | Select-Object -First 3)
+  return $etat
+}
+
+# Ce qui coupe l'ordinateur attend que la réponse soit partie.
+$script:Ensuite = $null
+
+function Agir([string]$Action, [string]$Valeur) {
+  switch ($Action) {
+    'pause' { Touche 179; return 'Lecture ou pause.' }
+    'suivant' { Touche 176; return 'Au suivant.' }
+    'precedent' { Touche 177; return 'Au précédent.' }
+    'muet' { Touche 173; return "Son coupé, ou rétabli s'il l'était déjà." }
+    'volume' { return Volume $Valeur }
+    'luminosite' { return Luminosite $Valeur }
+    'ouvrir' { return Ouvrir $Valeur }
+    'fermer' { return Fermer $Valeur }
+    'fichier' { return Fichier $Valeur }
+    'verrouiller' {
+      $script:Ensuite = { Start-Process rundll32.exe -ArgumentList 'user32.dll,LockWorkStation' }
+      return "Je verrouille l'ordinateur."
+    }
+    'veille' {
+      $script:Ensuite = {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)
+      }
+      return "Je mets l'ordinateur en veille."
+    }
+    # Sans forcer : une application qui a du travail non enregistré peut encore retenir l'arrêt.
+    'redemarrer' {
+      $script:Ensuite = { Start-Process shutdown.exe -ArgumentList '/r', '/t', '0' }
+      return "Je redémarre l'ordinateur."
+    }
+    'eteindre' {
+      $script:Ensuite = { Start-Process shutdown.exe -ArgumentList '/s', '/t', '0' }
+      return "J'éteins l'ordinateur."
+    }
+  }
+  Refuser 'Je ne sais pas faire cela.'
+}
+
+# ---------- À qui il répond ----------
+
+function Lire($Flux) {
+  $octets = New-Object byte[] 20000
+  $limite = (Get-Date).AddSeconds(3)
+  $n = 0
+  $fin = -1
+  while ($fin -lt 0) {
+    if ($n -gt 12000 -or (Get-Date) -gt $limite) { return $null }
+    $lu = $Flux.Read($octets, $n, 1000)
+    if ($lu -le 0) { return $null }
+    $n += $lu
+    $texte = [Text.Encoding]::ASCII.GetString($octets, 0, $n)
+    $fin = $texte.IndexOf("`r`n`r`n", [StringComparison]::Ordinal)
+  }
+  $lignes = $texte.Substring(0, $fin) -split "`r`n"
+  $quoi = $lignes[0] -split ' '
+  $entetes = @{}
+  foreach ($ligne in ($lignes | Select-Object -Skip 1)) {
+    $i = $ligne.IndexOf(':')
+    if ($i -gt 0) { $entetes[$ligne.Substring(0, $i).Trim()] = $ligne.Substring($i + 1).Trim() }
+  }
+  $taille = 0
+  if ("$($entetes['Content-Length'])" -match '^[0-9]{1,4}$') { $taille = [int]$entetes['Content-Length'] }
+  if ($taille -gt 4000) { return $null }
+  $debut = $fin + 4
+  while (($n - $debut) -lt $taille) {
+    if ((Get-Date) -gt $limite) { return $null }
+    $lu = $Flux.Read($octets, $n, 1000)
+    if ($lu -le 0) { return $null }
+    $n += $lu
+  }
+  return @{ Verbe = $quoi[0]; Chemin = "$($quoi[1])"; Entetes = $entetes; Corps = [Text.Encoding]::UTF8.GetString($octets, $debut, $taille) }
+}
+
+function Repondre($Flux, [string]$Statut, $Objet, [bool]$Permis) {
+  $corps = [byte[]]@()
+  if ($null -ne $Objet) { $corps = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Objet -Compress -Depth 5)) }
+  $lignes = @("HTTP/1.1 $Statut", 'Connection: close', 'Cache-Control: no-store', "Content-Length: $($corps.Length)", 'Vary: Origin')
+  if ($corps.Length) { $lignes += 'Content-Type: application/json; charset=utf-8' }
+  if ($Permis) {
+    $lignes += "Access-Control-Allow-Origin: $Adresse"
+    $lignes += 'Access-Control-Allow-Methods: GET, POST'
+    $lignes += 'Access-Control-Allow-Headers: content-type, x-delta'
+    $lignes += 'Access-Control-Max-Age: 600'
+  }
+  $tete = [Text.Encoding]::ASCII.GetBytes(($lignes -join "`r`n") + "`r`n`r`n")
+  $Flux.Write($tete, 0, $tete.Length)
+  if ($corps.Length) { $Flux.Write($corps, 0, $corps.Length) }
+  $Flux.Flush()
+}
+
+function Servir($Flux) {
+  $d = Lire $Flux
+  if (-not $d) { return }
+  # Un autre site ouvert dans le navigateur peut frapper ici : il n'obtient rien.
+  if ($d.Entetes['Host'] -cne "127.0.0.1:$Port" -or $d.Entetes['Origin'] -cne $Adresse) {
+    Repondre $Flux '403 Forbidden' $null $false
+    return
+  }
+  if ($d.Verbe -ceq 'OPTIONS') { Repondre $Flux '204 No Content' $null $true; return }
+  if ($d.Entetes['X-Delta'] -cne $Cle) {
+    Repondre $Flux '401 Unauthorized' @{ ok = $false; message = "Ce compagnon n'a pas la clé de ce navigateur." } $true
+    return
+  }
+  $script:Refus = $null
+  try {
+    if ($d.Verbe -ceq 'GET' -and $d.Chemin -ceq '/etat') {
+      Repondre $Flux '200 OK' (Etat) $true
+      return
+    }
+    if ($d.Verbe -ceq 'POST' -and $d.Chemin -ceq '/agir') {
+      $o = ConvertFrom-Json $d.Corps
+      $phrase = Agir ([string]$o.action) ([string]$o.valeur)
+      Write-Host "$(Get-Date -Format 'HH:mm')  $phrase"
+      Repondre $Flux '200 OK' @{ ok = $true; message = $phrase } $true
+      return
+    }
+    Repondre $Flux '404 Not Found' @{ ok = $false; message = 'Je ne sais pas faire cela.' } $true
+  } catch {
+    $script:Ensuite = $null
+    $phrase = 'Windows a refusé.'
+    if ($script:Refus) { $phrase = $script:Refus } else { Write-Host "  $($_.Exception.Message)" }
+    Write-Host "$(Get-Date -Format 'HH:mm')  $phrase"
+    Repondre $Flux '200 OK' @{ ok = $false; message = $phrase } $true
+  }
+}
+
+# ---------- La boucle ----------
+
+$porte = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback, $Port)
+try { $porte.Start() } catch {
+  Write-Host 'Le compagnon est déjà ouvert dans une autre fenêtre.'
+  [void](Read-Host 'Entrée pour fermer')
+  exit 1
+}
+try { $Host.UI.RawUI.WindowTitle = $Titre } catch { }
+Write-Host ''
+Write-Host '  Delta peut agir sur cet ordinateur tant que cette fenêtre reste ouverte.'
+Write-Host '  Ferme-la pour tout arrêter. (Si un clic la fige, la touche Entrée la réveille.)'
+Write-Host ''
+while ($true) {
+  $arrivee = $porte.AcceptTcpClientAsync()
+  while (-not $arrivee.Wait(400)) { }
+  $client = $arrivee.Result
+  $script:Ensuite = $null
+  try {
+    $client.ReceiveTimeout = 1500
+    $client.SendTimeout = 3000
+    Servir ($client.GetStream())
+  } catch {
+    # Une demande interrompue ne regarde personne.
+  } finally { $client.Close() }
+  if ($script:Ensuite) { try { & $script:Ensuite } catch { Write-Host "  $($_.Exception.Message)" } }
+}

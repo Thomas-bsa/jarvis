@@ -22,7 +22,8 @@ const arc = (r: number, from: number, to: number) => {
   return `M${point(r, from)}A${r} ${r} 0 ${span > 720 ? 1 : 0} 1 ${point(r, from + span)}`;
 };
 
-const Ticks = memo(function Ticks() {
+/** `hidden` is the number that the hand would cover. */
+const Ticks = memo(function Ticks({ hidden }: { hidden?: number }) {
   let quarters = "";
   let hours = "";
   for (let i = 0; i < 96; i++) {
@@ -38,16 +39,18 @@ const Ticks = memo(function Ticks() {
       {[0, 6, 12, 18].map((h) => (
         <g key={h}>
           <path d={`M${point(197, h * 60)}L${point(186, h * 60)}`} stroke="var(--color-encre)" strokeOpacity=".85" strokeWidth="1.4" />
-          <text
-            x={point(162, h * 60).split(" ")[0]}
-            y={point(162, h * 60).split(" ")[1]}
-            textAnchor="middle"
-            dominantBaseline="central"
-            className="fill-brume font-mono"
-            fontSize="9"
-          >
-            {h}
-          </text>
+          {h !== hidden && (
+            <text
+              x={point(162, h * 60).split(" ")[0]}
+              y={point(162, h * 60).split(" ")[1]}
+              textAnchor="middle"
+              dominantBaseline="central"
+              className="fill-brume font-mono"
+              fontSize="9"
+            >
+              {h}
+            </text>
+          )}
         </g>
       ))}
     </g>
@@ -56,6 +59,7 @@ const Ticks = memo(function Ticks() {
 
 export function Dial({ data, now, className = "" }: { data: DialData; now: Local; className?: string }) {
   const current = minutes(now);
+  const covered = [0, 6, 12, 18, 24].find((h) => Math.abs(h * 60 - current) < 25);
   const next = data.events[0];
   const say = [
     `Cadran des vingt-quatre heures à venir, il est ${clock(hourOf(now))}.`,
@@ -64,7 +68,7 @@ export function Dial({ data, now, className = "" }: { data: DialData; now: Local
 
   return (
     <svg viewBox="0 0 400 400" className={className} role="img" aria-label={say}>
-      <Ticks />
+      <Ticks hidden={covered === undefined ? undefined : covered % 24} />
       {data.sun && (
         <g>
           <path d={arc(176, minutes(data.sun.rise), minutes(data.sun.set))} fill="none" stroke="var(--color-encre)" strokeOpacity=".3" />

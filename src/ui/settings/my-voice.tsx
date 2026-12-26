@@ -17,7 +17,7 @@ export function MyVoice() {
         <>
           <Switch
             label="N'écouter que ma voix"
-            hint="Sur cet appareil, la télévision, un proche ou un passant restent sans réponse. Avec « Répondre à son nom », attends que Delta te réponde, puis dis ta demande."
+            hint="Sur cet appareil, la télévision, un proche ou un passant restent sans réponse. Avec « Répondre à son nom », attends que Delta te réponde, puis dis ta demande."
             checked={only}
             onChange={(on) => engine.listenOnly(on)}
           />
