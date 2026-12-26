@@ -9,6 +9,7 @@ import { EngineHost, engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { Delta, Icon, type IconName } from "./icons";
 import { IconButton } from "./kit";
+import { DropZone } from "./papers";
 import "./settings/device"; // catches the browser's offer to install the application
 import { StateLine } from "./talk";
 
@@ -39,6 +40,7 @@ export function Shell({ profile, health, children }: { profile: Profile; health:
       {children}
       <Notice />
       <Timers />
+      <DropZone />
       <Eye home={home} />
       {!home && <Capsule tone={profile.tone} awake={awake} />}
       {!(home && awake) && <Dock path={path} />}

@@ -9,6 +9,7 @@ import { saveNote } from "@/server/actions/memory";
 import { engine } from "../engine";
 import { Icon, SkyIcon } from "../icons";
 import { IconButton, useAct } from "../kit";
+import { Approval, Copyable, Draft, Mail, Mails, Paste, Web } from "./answers";
 
 // What Delta puts in front of you while it speaks.
 
@@ -24,7 +25,7 @@ export function PanelCard({ panel, today }: { panel: Panel; today: string }) {
     <article className="cadre animate-monter">
       <header className="flex items-center gap-1 py-1.5 pr-1.5 pl-4">
         <h3 className="min-w-0 flex-1 truncate font-medium">{panel.title}</h3>
-        {panel.kind === "tableau" && <Keep panel={panel} />}
+        {(panel.kind === "tableau" || panel.kind === "web") && <Keep panel={panel} />}
         <IconButton icon="fermer" label="Fermer ce panneau" onClick={() => engine.dismiss(panel.id)} />
       </header>
       <div className="px-4 pb-4">
@@ -89,14 +90,31 @@ function Content({ panel, today }: { panel: Panel; today: string }) {
           </a>
         </div>
       );
+    case "web":
+      return <Web panel={panel} />;
+    case "accord":
+      return <Approval panel={panel} />;
+    case "brouillon":
+      return <Draft key={panel.held} panel={panel} />;
+    case "mails":
+      return <Mails panel={panel} today={today} />;
+    case "mail":
+      return <Mail panel={panel} today={today} />;
+    case "copie":
+      return <Copyable panel={panel} />;
+    case "coller":
+      return <Paste />;
     case "photo":
       // eslint-disable-next-line @next/next/no-img-element -- a picture held in memory
       return <img src={panel.src} alt="La photo montrée à Delta" className="max-h-80 w-full rounded-lg object-contain" />;
   }
 }
 
+const withSources = (p: Body<"tableau"> | Body<"web">) =>
+  p.kind === "web" && p.sources.length ? `${p.markdown}\n\n## Sources\n${p.sources.map((s, i) => `${i + 1}. [${s.title.replace(/[[\]]/g, "")}](${s.url})`).join("\n")}` : p.markdown;
+
 /** The board can be copied, or kept as a note. */
-function Keep({ panel }: { panel: Body<"tableau"> }) {
+function Keep({ panel }: { panel: Body<"tableau"> | Body<"web"> }) {
   const [copied, setCopied] = useState(false);
   const { run, busy, said } = useAct();
   return (
@@ -115,7 +133,7 @@ function Keep({ panel }: { panel: Body<"tableau"> }) {
         icon={said ? "coche" : "memoire"}
         label={said ?? "Garder dans mes notes"}
         disabled={busy || Boolean(said)}
-        onClick={() => run(async () => ({ ...(await saveNote(null, { title: panel.title, body: panel.markdown })), say: "Gardé dans tes notes" }))}
+        onClick={() => run(async () => ({ ...(await saveNote(null, { title: panel.title, body: withSources(panel) })), say: "Gardé dans tes notes" }))}
       />
     </>
   );

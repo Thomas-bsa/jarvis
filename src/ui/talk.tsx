@@ -6,6 +6,7 @@ import type { EngineState, Said } from "@/voice/engine";
 import { engine, useEngine } from "./engine";
 import { Icon, type IconName } from "./icons";
 import { Button, IconButton, Sheet } from "./kit";
+import { FileInput } from "./papers";
 
 // The conversation on screen: what is said, in subtitles, and the few buttons it takes.
 
@@ -151,7 +152,7 @@ export function Controls({ writing, onWrite }: { writing: boolean; onWrite: () =
   );
 }
 
-/** Writing instead of speaking, and showing a photo. */
+/** Writing instead of speaking, and handing over photos and documents. */
 export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; autoFocus?: boolean }) {
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -173,19 +174,8 @@ export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; a
       }}
       className="mx-auto flex w-full max-w-xl items-end gap-1 rounded-2xl border border-trait bg-nuit-3/70 p-1 transition-colors focus-within:border-glace/70"
     >
-      <IconButton icon="photo" label="Montrer une photo" onClick={() => file.current?.click()} />
-      <input
-        ref={file}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const photo = e.target.files?.[0];
-          e.target.value = "";
-          if (photo) void engine.showPhoto(photo, !engine.awake);
-          onSend?.();
-        }}
-      />
+      <IconButton icon="trombone" label="Joindre une photo ou un document" onClick={() => file.current?.click()} />
+      <FileInput input={file} onTaken={onSend} />
       <textarea
         ref={area}
         value={text}

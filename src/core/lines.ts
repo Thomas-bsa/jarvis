@@ -37,17 +37,14 @@ export function closeReason(code: number, reason: string): string {
   return reason ? `refus : ${reason.slice(0, 160)}` : `ligne coupée (${code})`;
 }
 
-/**
- * The next way in after a refusal. An exhausted or missing model is passed over whatever its
- * options; web search has a quota of its own, so without it the same model may still answer.
- */
-export function wayAfter(ways: { label: string; model: string }[], index: number, reason: string): number {
-  const { label, model } = ways[index];
-  const whole = reason === GONE || (reason === EXHAUSTED && !label.includes("+web"));
+/** The next way in after a refusal. An exhausted or missing model is passed over whatever its options. */
+export function wayAfter(ways: { model: string }[], index: number, reason: string): number {
+  const { model } = ways[index];
+  const whole = reason === GONE || reason === EXHAUSTED;
   let next = index + 1;
   while (whole && ways[next]?.model === model) next++;
   return next;
 }
 
-/** "gemini-4-live+web", for a human. */
-export const wayInWords = (label: string) => label.replace("+web", " avec recherche web").replace("-classique", " avec une voix standard").replace("-simple", " sans options");
+/** "gemini-4-live-simple", for a human. */
+export const wayInWords = (label: string) => label.replace("-classique", " avec une voix standard").replace("-simple", " sans options");

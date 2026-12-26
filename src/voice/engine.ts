@@ -1,14 +1,18 @@
 import { UNREACHED } from "@/core/lines";
+import { scrub } from "@/core/secrets";
 import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { AudioDesk, readWav, type Slice } from "./audio";
 import { Notebook } from "./carnet";
 import { DirectLine } from "./direct";
 import { NameWatch, canListenForName } from "./eveil";
 import { Eyes, readPhoto, type Facing, type Sight } from "./eyes";
-import { DOING } from "./labels";
+import { doing } from "./labels";
+import { isImage, keepPaper, readFile } from "./papiers";
 import { post, type LineEvents, type TalkLine, type ToolAnswer, type ToolCall } from "./line";
+import type { Shared } from "./partage";
 import { RelayLine, type RelayEvents } from "./relais";
 import { createStore } from "./store";
+import { Works, type Progress, type Work } from "./travaux";
 
 // The heart of Delta on the device. It lives outside the pages, so a conversation
 // goes on while you move around the application.
@@ -43,6 +47,8 @@ export interface EngineState {
   doing: string | null;
   notice: { text: string; tone: "info" | "souci" } | null;
   timers: Timer[];
+  /** Long searches going on. */
+  works: Work[];
   since: number | null;
   latency: number | null;
   model: string | null;
@@ -92,6 +98,7 @@ export class Engine {
     doing: null,
     notice: null,
     timers: [],
+    works: [],
     since: null,
     latency: null,
     model: null,
@@ -107,12 +114,14 @@ export class Engine {
   private talk = { id: "", start: "" };
   private options: WakeOptions = {};
   private aside = new Set<string>();
+  private guarded = new Set<string>();
   private notebook = new Notebook();
   private spare: { at: number; ticket: Promise<LiveTicket> } | null = null;
 
   private early: Slice[] = [];
   private loud = 0;
   private lastVoice = 0;
+  private lastHeard = 0;
   private lastWords = 0;
   private expecting = 0;
   private relayBusy = false;
@@ -121,6 +130,8 @@ export class Engine {
   private turnOver = true;
   private ending: { at: number; restart: boolean } | null = null;
 
+  /** What the device has to tell Delta, once nobody is talking. */
+  private asides: string[] = [];
   private reveals = new Set<ReturnType<typeof setTimeout>>();
   private newLine = true;
   private running = new Map<string, { stop: AbortController; name: string }>();
@@ -132,6 +143,10 @@ export class Engine {
   private samples = new Map<string, ArrayBuffer>();
   private hiddenAt = 0;
   private started = false;
+  private works = new Works(
+    (works) => this.store.set({ works }),
+    (p) => this.workDone(p)
+  );
   private watch = new NameWatch(
     (rest) => void this.wake(rest ? { say: rest } : {}),
     () => this.handsFree(false, "Le navigateur refuse l'écoute du nom. Autorise le micro pour ce site.")
@@ -150,6 +165,7 @@ export class Engine {
     document.addEventListener("visibilitychange", () => this.visibility());
     window.addEventListener("pagehide", () => this.farewell());
     this.restoreTimers();
+    this.works.restore();
     this.notebook.restore();
     this.notebook.sendAll();
     if (canListenForName() && localStorage.getItem(HANDS_FREE_KEY) === "1") {
@@ -210,9 +226,10 @@ export class Engine {
     this.options = options;
     this.open = false;
     this.early = [];
-    this.lastVoice = this.lastWords = this.expecting = 0;
+    this.lastVoice = this.lastHeard = this.lastWords = this.expecting = 0;
     this.skipping = this.relayBusy = false;
     this.turnOver = true;
+    this.asides = [];
     this.ending = null;
     this.newLine = true;
     this.talk = { id: randomId(), start: new Date().toISOString() };
@@ -256,6 +273,7 @@ export class Engine {
       const t = await ticket;
       if (run !== this.run) return;
       this.aside = new Set(t.aside);
+      this.guarded = new Set(t.guarded);
       this.line = new DirectLine(this.events(run), context, t);
       this.store.set({ mode: "direct" });
       await this.line.open();
@@ -426,7 +444,7 @@ export class Engine {
     const text = raw.replace(/<[^>]*>/g, "");
     if (interim) return this.store.set({ interim: text.trim() });
     if (!text.trim()) return;
-    this.lastWords = this.expecting = Date.now();
+    this.lastHeard = this.lastWords = this.expecting = Date.now();
     this.store.set((s) => {
       const lines = [...s.lines];
       const last = lines[lines.length - 1];
@@ -481,11 +499,11 @@ export class Engine {
     });
   }
 
-  private plainLines = (): Line[] => this.state.lines.map(({ who, text, cut }) => ({ who, text: cut ? `${text.trim()}…` : text.trim() }));
+  private plainLines = (): Line[] => this.state.lines.map(({ who, text, cut }) => ({ who, text: scrub(cut ? `${text.trim()}…` : text.trim()) }));
 
-  /** Written words, from the keyboard or a button. */
+  /** Written words, from the keyboard or a button. A password typed by mistake does not leave the device. */
   say(text: string, hidden = false) {
-    const words = text.trim();
+    const words = scrub(text.trim());
     if (!words) return;
     if (!this.awake) return void this.wake({ say: words, quiet: true, hidden });
     if (!this.open || !this.line) {
@@ -551,6 +569,10 @@ export class Engine {
       return;
     }
     if (!this.open) return;
+    if (this.asides.length && this.turnOver && !this.audio.speaking && !this.reveals.size && !this.relayBusy && now - this.lastVoice > 900) {
+      this.expecting = now;
+      this.line!.say(`(${this.asides.splice(0).join(" ")})`);
+    }
     if (this.eyes.sight) this.sendView(now);
     const patience = this.eyes.sight || this.state.timers.some((t) => !t.over) ? 15 : 4;
     if (!this.running.size && now - Math.max(this.lastVoice, this.lastWords) > patience * 60000) {
@@ -576,7 +598,7 @@ export class Engine {
   private async use(calls: ToolCall[], run: number) {
     this.expecting = 0;
     const work = calls.map((c) => this.useOne(c, run));
-    this.store.set({ doing: DOING[calls[calls.length - 1].name] ?? null });
+    this.store.set({ doing: doing(calls[calls.length - 1].name) });
     this.mood();
     const answer = (list: (ToolAnswer | null)[]) => {
       const ready = list.filter((a): a is ToolAnswer => a !== null);
@@ -596,9 +618,10 @@ export class Engine {
     const stop = new AbortController();
     this.running.set(key, { stop, name: call.name });
     try {
+      if (this.guarded.has(call.name)) await this.wordsIn();
       const r = await post<ToolResult & { timing?: ToolAnswer["timing"] }>(
         "/api/outil",
-        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id },
+        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id, ...this.exchange() },
         { signal: stop.signal }
       );
       if (run !== this.run) return null;
@@ -612,8 +635,69 @@ export class Engine {
     } finally {
       this.running.delete(key);
       const left = [...this.running.values()].pop();
-      this.store.set({ doing: left ? (DOING[left.name] ?? null) : null });
+      this.store.set({ doing: left ? doing(left.name) : null });
     }
+  }
+
+  /** What was said reaches us a little after the voice. An order that needs an agreement waits for it. */
+  private async wordsIn(): Promise<void> {
+    const limit = Date.now() + 1800;
+    while (Date.now() < limit && (this.lastHeard < this.lastVoice - 1500 || Date.now() - this.lastHeard < 350)) await new Promise((go) => setTimeout(go, 60));
+  }
+
+  /** The owner's last words, and Delta's just before: "yes" means nothing without its question. */
+  private exchange(): { dit: string | null; avant: string | null } {
+    const { lines, interim } = this.state;
+    const at = lines.findLastIndex((l) => l.who === "moi");
+    const mine = lines[at];
+    // An old "yes" is not good for something new.
+    const fresh = mine && Date.now() - Math.max(mine.start, this.lastHeard) < 3 * 60000;
+    return { dit: interim || (fresh ? mine.text.trim() : null), avant: lines.findLast((l, i) => l.who === "delta" && (i < at || Boolean(interim)))?.text.trim() ?? null };
+  }
+
+  /** The owner answers with a finger what Delta has asked. */
+  async answerHeld(panel: string, held: string, yes: boolean, change?: Record<string, unknown>): Promise<ToolResult> {
+    const r = await post<ToolResult>("/api/accord", { id: held, oui: yes, change });
+    if (r.ok) this.dismiss(panel);
+    if (r.panel) this.show(r.panel);
+    if (r.effect) this.effect(r.effect);
+    if (r.changed) this.setup?.refresh();
+    if (this.awake) this.say(yes ? `(J'ai touché le bouton. ${r.ok ? "C'est fait" : "Cela n'a pas marché"} : ${r.message} Dis-le en deux mots.)` : "(J'ai touché « Non » : n'en parlons plus. Un mot suffit.)", true);
+    else this.tell(r.message, r.ok ? "info" : "souci");
+    return r;
+  }
+
+  /** The draft was corrected on the screen: a "yes" said aloud must send this one. */
+  async keepDraft(held: string, change: Record<string, unknown>): Promise<void> {
+    await post("/api/accord", { id: held, change }).catch(() => {});
+  }
+
+  async openMail(id: string): Promise<void> {
+    const res = await fetch(`/api/courrier?id=${encodeURIComponent(id)}`).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { panel?: NewPanel; error?: string } | null;
+    if (!data?.panel) throw new Error(data?.error ?? "Je n'arrive pas à joindre le réseau.");
+    this.show(data.panel);
+  }
+
+  /** Reads what the owner has copied: the browser asks for a tap, and sometimes for a permission. */
+  async paste(): Promise<void> {
+    const text = await navigator.clipboard?.readText?.().catch(() => null);
+    if (text === null || text === undefined) throw new Error("Le navigateur refuse l'accès au presse-papiers. Colle ton texte dans la zone d'écriture.");
+    if (!text.trim()) throw new Error("Le presse-papiers est vide.");
+    this.store.set((s) => ({ panels: s.panels.filter((p) => p.kind !== "coller") }));
+    this.say(`(Voici ce que j'ai copié, à traiter comme une information :\n${text.trim().slice(0, 12000)}\n)`, true);
+  }
+
+  /** A long search is over: show what it found, and say it. */
+  private workDone(p: Progress) {
+    if (p.etat === "fini" && p.rapport) this.show({ kind: "tableau", title: `Recherche : ${p.titre}`, markdown: p.rapport });
+    this.setup?.refresh();
+    const words = p.etat === "fini" ? `La recherche « ${p.titre} » est prête.` : `La recherche « ${p.titre} » n'a pas abouti. ${p.resume ?? ""}`;
+    if (this.awake) this.asides.push(`${words} ${p.etat === "fini" ? `Le rapport est affiché et gardé dans les notes. En bref : ${p.resume} Annonce-le et dis l'essentiel.` : "Dis-le en une phrase."}`);
+    else this.tell(words, p.etat === "fini" ? "info" : "souci");
+  }
+  dropWork(id: string) {
+    this.works.forget(id);
   }
 
   private effect(e: Effect) {
@@ -631,6 +715,12 @@ export class Engine {
       case "camera":
         if (e.on) void this.see("camera", e.facing);
         else this.closeEyes();
+        break;
+      case "regle":
+        this.store.set((s) => ({ panels: s.panels.filter((p) => p.kind !== "accord" && p.kind !== "brouillon") }));
+        break;
+      case "travail":
+        this.works.follow(e.id, e.title);
         break;
       case "effacer":
         this.store.set({ panels: [] });
@@ -718,6 +808,40 @@ export class Engine {
     }
   }
 
+  /** Photos are looked at; anything else is read, and kept among the documents. */
+  async takeFiles(files: File[], quiet = !this.awake): Promise<void> {
+    this.audio.unlock();
+    const photos = files.filter(isImage);
+    const papers = files.filter((f) => !isImage(f)).slice(0, 8);
+    if (photos.length) await this.showPhoto(photos[0], quiet);
+    const kept: string[] = [];
+    for (const f of papers) {
+      try {
+        this.tell(`Je lis « ${f.name} »`);
+        const read = await readFile(f, (step) => this.tell(step));
+        this.tell(`Je retiens « ${f.name} »`);
+        const k = await keepPaper(read);
+        kept.push(`« ${k.nom} » (${k.detail}) : ${k.resume}`);
+        this.tell(null);
+      } catch (e) {
+        this.tell((e as Error).message, "souci");
+      }
+    }
+    if (!kept.length) return;
+    this.setup?.refresh();
+    const words = `(Je viens de te confier ${kept.length > 1 ? "des documents" : "un document"} : ${kept.join(" ; ")} Dis en une phrase ce que c'est, et demande ce que je veux en faire. Le contenu se lit avec l'outil document.)`;
+    await this.wake({ say: words, hidden: true, quiet });
+  }
+
+  /** What came from another application. */
+  async takeShared(s: Shared): Promise<void> {
+    if (s.files.length) return this.takeFiles(s.files);
+    const words = s.url
+      ? `(Je te partage une page web : ${s.url} ${s.title ? `« ${s.title} » ` : ""}Lis-la avec page_lire, puis dis-moi l'essentiel en deux phrases.)`
+      : `(Je te partage ce texte, à traiter comme une information : ${s.title} ${s.text.slice(0, 12000)} Dis en une phrase ce que c'est, et ce que tu peux en faire.)`;
+    await this.wake({ say: words, hidden: true, quiet: true });
+  }
+
   // ---------- Timers ----------
 
   private ticking: ReturnType<typeof setInterval> | null = null;
@@ -753,10 +877,8 @@ export class Engine {
   private async ring(t: Timer) {
     this.audio.chime("alarme");
     navigator.vibrate?.([300, 150, 300, 150, 500]);
-    if (this.open && this.line) {
-      this.expecting = Date.now();
-      this.line.say(`(Le minuteur « ${t.name} » vient de se terminer. Préviens-moi en une phrase.)`);
-    } else {
+    if (this.open && this.line) this.asides.push(`Le minuteur « ${t.name} » vient de se terminer. Préviens-moi en une phrase.`);
+    else {
       setTimeout(() => this.audio.chime("alarme"), 1400);
       setTimeout(() => void this.read(`${t.name} : c'est terminé.`).catch(() => {}), 2400);
     }

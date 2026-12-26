@@ -1,9 +1,12 @@
 import "server-only";
+import { hasSecret, scrub } from "@/core/secrets";
 import { find, fold, likeness } from "@/core/text";
 import { dayOf, parseLocal } from "@/core/time";
 import { db } from "../db";
 import { searchMemory } from "../memory";
 import { no, str, text, yes, type Tool } from "./kit";
+
+const NO_SECRETS = "Je ne garde jamais un mot de passe, un code ou un numéro de carte. Dis-le, et conseille un gestionnaire de mots de passe.";
 
 export const memoryTools: Tool[] = [
   {
@@ -15,6 +18,7 @@ export const memoryTools: Tool[] = [
     async run(args) {
       const fact = str(args.fait, 400);
       if (!fact) return no("Il me faut le fait à retenir.");
+      if (hasSecret(fact)) return no(NO_SECRETS);
       const known = await db.all("fact");
       if (known.some((f) => fold(f.text) === fold(fact))) return yes("Je le savais déjà.");
       const old = str(args.remplace) ? find(known, str(args.remplace), (f) => f.text, 0.5) : null;
@@ -31,6 +35,7 @@ export const memoryTools: Tool[] = [
     about: "Efface un fait de la mémoire, ou une note.",
     args: { fait: text("ce qu'il faut oublier, même approximatif") },
     required: ["fait"],
+    asks: (args) => `effacer de ma mémoire « ${str(args.fait, 80)} »`,
     async run(args) {
       const { fact, note } = await db.several("fact", "note");
       const wanted = str(args.fait);
@@ -54,13 +59,14 @@ export const memoryTools: Tool[] = [
     required: ["titre", "contenu"],
     async run(args) {
       const title = str(args.titre, 120);
-      const body = str(args.contenu, 20000);
+      const given = str(args.contenu, 20000);
+      const body = scrub(given);
       if (!title || !body) return no("Il me faut un titre et un contenu.");
       const same = (await db.all("note")).find((n) => fold(n.title) === fold(title));
       const text = same ? `${same.body}\n\n${body}` : body;
       if (same) await db.patch("note", same.id, { body: text });
       else await db.add("note", { title, body });
-      return yes(same ? `J'ai complété la note « ${same.title} ».` : `Note enregistrée : « ${title} ».`, {
+      return yes(`${same ? `J'ai complété la note « ${same.title} ».` : `Note enregistrée : « ${title} ».`}${body === given ? "" : ` Sans le mot de passe ou le code : ${NO_SECRETS}`}`, {
         panel: { kind: "tableau", title, markdown: text },
         changed: true,
       });

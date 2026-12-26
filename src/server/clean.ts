@@ -1,5 +1,5 @@
 import "server-only";
-import type { City, Profile, Voice } from "@/core/types";
+import { COLOURS, SHAPES, type City, type Profile, type Voice } from "@/core/types";
 
 // What comes from a browser is checked before it is kept.
 
@@ -46,5 +46,12 @@ export function cleanProfile(change: Partial<Profile>, before: Profile): Profile
     bargeIn: yes(change.bargeIn, before.bargeIn),
     sounds: yes(change.sounds, before.sounds),
     warnBefore: [0, 5, 10, 15, 30, 60].includes(change.warnBefore as number) ? change.warnBefore! : before.warnBefore,
+    focus: yes(change.focus, before.focus),
+    tongue: change.tongue === "fr" || change.tongue === "auto" ? change.tongue : before.tongue,
+    look: {
+      colour: COLOURS.find((c) => c === change.look?.colour) ?? before.look.colour,
+      shape: SHAPES.find((x) => x === change.look?.shape) ?? before.look.shape,
+    },
+    onlyMe: yes(change.onlyMe, before.onlyMe),
   };
 }

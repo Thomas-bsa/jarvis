@@ -3,11 +3,14 @@
 import { headers } from "next/headers";
 import { parseHour } from "@/core/time";
 import type { Connection, Protocol } from "@/core/types";
-import { databaseVariable, db } from "../db";
+import { databaseVariable, db, newId } from "../db";
 import { installClock, removeClock, siteUrl } from "../horloge";
+import { later } from "../later";
 import { getProfile } from "../profile";
 import { calendarUrl, tryCalendar } from "../sources/ics";
+import { webAddress } from "../sources/page";
 import { trigger } from "../tools/protocols";
+import { MOST, lookAt, rhythmOf } from "../watches";
 import { act, block, line, need, type Outcome } from "./common";
 
 export async function saveProtocol(id: string | null, p: Protocol): Promise<Outcome> {
@@ -35,6 +38,58 @@ export async function switchProtocol(id: string, active: boolean): Promise<Outco
 
 export async function deleteProtocol(id: string): Promise<Outcome> {
   return act(async () => void (await db.remove("protocol", id)), { plan: true });
+}
+
+export interface WatchDraft {
+  what: string;
+  page: string;
+  every: number;
+  once: boolean;
+}
+
+export async function saveWatch(id: string | null, w: WatchDraft): Promise<Outcome> {
+  return act(
+    async () => {
+      const what = need(line(w.what, 300), "Dis à Delta ce qu'il faut surveiller.");
+      const page = line(w.page, 2000);
+      const address = page ? need(webAddress(page), "L'adresse de la page n'est pas valable.").href : null;
+      const known = id ? need(await db.get("watch", id), "Cette veille n'existe plus.") : null;
+      if (!known && (await db.all("watch")).filter((x) => x.active).length >= MOST) need(false, `Il y a déjà ${MOST} veilles : arrête-en une d'abord.`);
+      const every = rhythmOf(Number(w.every));
+      const same = known && known.what === what && known.page === address;
+      const watch = {
+        what, page: address, every, once: Boolean(w.once), active: true, next: new Date(Date.now() + every * 3600 * 1000).toISOString(),
+        last: same ? known.last : null, known: same ? known.known : "", news: same ? known.news : "", newsAt: same ? known.newsAt : null, failures: 0,
+      };
+      const key = id ?? newId();
+      await db.put("watch", key, watch);
+      // The first look sets the starting point, while the page is already back.
+      if (!same) {
+        const profile = await getProfile();
+        later(() => lookAt({ ...watch, id: key, created: "" }, profile));
+      }
+    },
+    { plan: true }
+  );
+}
+
+export async function switchWatch(id: string, active: boolean): Promise<Outcome> {
+  return act(async () => void (await db.patch("watch", id, { active: Boolean(active), next: new Date().toISOString(), failures: 0 })), { plan: true });
+}
+
+export async function deleteWatch(id: string): Promise<Outcome> {
+  return act(async () => void (await db.remove("watch", id)), { plan: true });
+}
+
+/** Without waiting for the next look. */
+export async function lookNow(id: string): Promise<Outcome> {
+  return act(async () => {
+    const watch = need(await db.get("watch", id), "Cette veille n'existe plus.");
+    const said = await lookAt(watch, await getProfile());
+    const after = await db.get("watch", id);
+    need(!after?.failures, "La recherche n'a pas répondu. Delta réessaiera bientôt.");
+    return { say: said ?? "Rien de nouveau." };
+  });
 }
 
 export async function saveConnection(id: string | null, c: Connection): Promise<Outcome> {

@@ -1,12 +1,14 @@
 // Runs even when Delta is closed: rings, opens the right page, and says so when the network is gone.
 
+const SHARED = "delta-partage";
+
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       // Nothing is cached here; an earlier application at this address may have left something.
-      for (const key of await caches.keys()) await caches.delete(key);
+      for (const key of await caches.keys()) if (key !== SHARED) await caches.delete(key);
       await self.clients.claim();
     })()
   );
@@ -53,7 +55,25 @@ svg{width:7rem;color:#9cdcff;opacity:.55}h1{font:400 1.9rem/1.2 Georgia,serif;ma
 <h1>Pas de réseau</h1><p>Delta a besoin de la connexion pour penser et parler. La page reviendra dès que le réseau sera là.</p><button onclick="location.reload()">Réessayer</button>
 <script>const back=()=>fetch("/icon.svg",{method:"HEAD",cache:"no-store"}).then(()=>location.reload(),()=>{});addEventListener("online",back);setInterval(back,4000)</script></html>`;
 
+// Another application shares something with Delta: keep it at hand, and open the console.
+async function shared(request) {
+  try {
+    const form = await request.formData();
+    const word = (name) => String(form.get(name) ?? "").slice(0, 20000);
+    const files = form.getAll("fichiers").filter((f) => typeof f !== "string" && f.size);
+    await caches.delete(SHARED);
+    const cache = await caches.open(SHARED);
+    await Promise.all(files.map((f, i) => cache.put(`/partage/fichier-${i}`, new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream" } }))));
+    const words = { titre: word("titre"), texte: word("texte"), lien: word("lien"), fichiers: files.map((f) => ({ name: f.name, type: f.type })) };
+    await cache.put("/partage/mots", new Response(JSON.stringify(words), { headers: { "Content-Type": "application/json" } }));
+    return Response.redirect("/?partage=1", 303);
+  } catch {
+    return Response.redirect("/", 303);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
+  if (event.request.method === "POST" && new URL(event.request.url).pathname === "/partage") return event.respondWith(shared(event.request));
   if (event.request.mode !== "navigate") return;
   event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } })));
 });

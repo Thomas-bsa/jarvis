@@ -7,7 +7,7 @@ import postgres from "postgres";
 import type { HealthDays } from "@/core/health";
 import { fold } from "@/core/text";
 import type {
-  AgendaEvent, Brief, Calendar, Connection, Fact, ListItem, Note, Profile, Protocol, Reminder, Talk,
+  AgendaEvent, Brief, Calendar, Connection, Fact, ListItem, Note, Paper, Place, Profile, Protocol, Quest, Reminder, Talk, Trace, Watch,
 } from "@/core/types";
 
 // Delta keeps everything as small documents in one table ("delta_docs"), which it creates
@@ -28,6 +28,13 @@ export interface Kinds {
   protocol: Protocol;
   brief: Brief;
   connection: Connection;
+  watch: Watch;
+  quest: Quest;
+  document: Paper;
+  /** What Delta did, for the owner to read. */
+  log: Trace;
+  /** What waits for the owner's word: a message to send, something to erase. */
+  held: { tool: string; args: Record<string, unknown>; what: string; until: number; said: string; place: Place };
   /** One document a month, named after it. */
   health: { days: HealthDays };
   device: { subscription: { endpoint: string; keys: { p256dh: string; auth: string } }; label: string };

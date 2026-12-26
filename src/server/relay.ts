@@ -1,5 +1,6 @@
 import "server-only";
-import type { Effect, Line, NewPanel, Profile } from "@/core/types";
+import { scrub } from "@/core/secrets";
+import type { Effect, Line, NewPanel, Place, Profile } from "@/core/types";
 import { think, type Content, type Part } from "./gemini";
 import { context, persona } from "./persona";
 import { runTool, writtenTools } from "./tools";
@@ -18,27 +19,29 @@ interface Request {
   profile: Profile;
   lines: Line[];
   image?: string | null;
-  /** Is the owner in front of the screen? */
-  present: boolean;
+  /** Where the owner is: in front of the screen, on Telegram, or away ("seul"). */
+  place: Exclude<Place, "voix">;
   /** The conversation these lines belong to. */
   talk?: string | null;
   timeout?: number;
 }
 
-export async function converse({ profile, lines, image = null, present, talk = null, timeout = 50000 }: Request): Promise<Reply> {
+export async function converse({ profile, lines, image = null, place, talk = null, timeout = 50000 }: Request): Promise<Reply> {
   const contents: Content[] = [];
   for (const l of lines.slice(-24)) {
     const role = l.who === "moi" ? "user" : "model";
+    const text = scrub(l.text);
     const last = contents[contents.length - 1];
-    if (last?.role === role) last.parts.push({ text: l.text });
-    else contents.push({ role, parts: [{ text: l.text }] });
+    if (last?.role === role) last.parts.push({ text });
+    else contents.push({ role, parts: [{ text }] });
   }
   while (contents[0]?.role === "model") contents.shift();
   if (!contents.length) contents.push({ role: "user", parts: [{ text: "Delta ?" }] });
   if (image) contents[contents.length - 1].parts.unshift({ inlineData: { mimeType: "image/jpeg", data: image } });
 
-  const sentence = present ? lines.findLast((l) => l.who === "moi")?.text : null;
-  const system = `${persona(profile, "ecrit")}\n\n${await context(profile, { talk, sentence })}`;
+  const said = place === "seul" ? null : (lines.findLast((l) => l.who === "moi")?.text ?? null);
+  const asked = lines.findLast((l) => l.who === "delta")?.text ?? null;
+  const system = `${persona(profile, place === "telegram" ? "telegram" : "ecrit")}\n\n${await context(profile, { talk, sentence: said })}`;
   const reply: Reply = { text: "", panels: [], effects: [], changed: false };
   const deadline = Date.now() + timeout;
 
@@ -47,7 +50,7 @@ export async function converse({ profile, lines, image = null, present, talk = n
     const answer = await think({
       system,
       contents,
-      tools: last ? [] : [{ functionDeclarations: writtenTools(present) }],
+      tools: last ? [] : [{ functionDeclarations: writtenTools(place) }],
       effort: "LOW",
       timeout: Math.max(8000, deadline - Date.now()),
     });
@@ -56,7 +59,7 @@ export async function converse({ profile, lines, image = null, present, talk = n
     contents.push(answer.content);
     const parts: Part[] = await Promise.all(
       answer.calls.map(async (call) => {
-        const r = await runTool(call.name, call.args ?? {}, { profile, image, talk });
+        const r = await runTool(call.name, call.args ?? {}, { profile, image, talk, said, asked, place });
         if (r.panel) reply.panels.push(r.panel);
         if (r.effect) reply.effects.push(r.effect);
         reply.changed ||= Boolean(r.changed);

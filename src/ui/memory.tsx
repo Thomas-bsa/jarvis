@@ -11,11 +11,12 @@ import { deleteFact, deleteNote, saveFact, saveNote } from "@/server/actions/mem
 import { Icon } from "./icons";
 import { Button, Field, IconButton, Problem, Remove, Sheet, useAct } from "./kit";
 import { Nothing, Page } from "./page";
+import { Papers, type KnownPaper } from "./papers";
 
 /** Formulas weigh a lot: loaded only when a note is opened. */
 const Markdown = dynamic(() => import("./panels/markdown"));
 
-const NAMES: Record<MemoryView, string> = { faits: "Ce que Delta sait", notes: "Notes", conversations: "Conversations" };
+const NAMES: Record<MemoryView, string> = { faits: "Ce que Delta sait", notes: "Notes", documents: "Documents", conversations: "Conversations" };
 
 type KnownFact = Fact & { id: string; at: Local };
 interface KnownNote {
@@ -41,6 +42,9 @@ export interface MemoryPageProps {
   counts: Record<MemoryView, number>;
   facts: KnownFact[];
   notes: KnownNote[];
+  /** The note to open at once: a notification leads to it. */
+  note: string | null;
+  papers: KnownPaper[];
   talks: KnownTalk[];
 }
 
@@ -73,7 +77,8 @@ export function MemoryPage(p: MemoryPageProps) {
 
       <div className="mt-6">
         {p.view === "faits" && <Facts facts={p.facts} search={p.search} today={today} learns={p.learns} />}
-        {p.view === "notes" && <Notes notes={p.notes} search={p.search} today={today} />}
+        {p.view === "notes" && <Notes notes={p.notes} first={p.note} search={p.search} today={today} />}
+        {p.view === "documents" && <Papers papers={p.papers} search={p.search} today={today} />}
         {p.view === "conversations" && <Talks talks={p.talks} search={p.search} today={today} keeps={p.keeps} />}
       </div>
     </Page>
@@ -181,8 +186,8 @@ function FactRow({ fact, today }: { fact: KnownFact; today: Day }) {
 
 // ---------- Notes ----------
 
-function Notes({ notes, search, today }: { notes: KnownNote[]; search: string; today: Day }) {
-  const [open, setOpen] = useState<KnownNote | "new" | null>(null);
+function Notes({ notes, first, search, today }: { notes: KnownNote[]; first: string | null; search: string; today: Day }) {
+  const [open, setOpen] = useState<KnownNote | "new" | null>(() => notes.find((n) => n.id === first) ?? null);
   // The open note follows what is saved.
   const shown = open && open !== "new" ? (notes.find((n) => n.id === open.id) ?? open) : null;
   return (

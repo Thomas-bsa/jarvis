@@ -35,13 +35,12 @@ test("refus de Google : bien compris", () => {
 
 test("après un refus : l'essai suivant", () => {
   const ways = [
-    { label: "a+web", model: "a" },
     { label: "a", model: "a" },
+    { label: "a-classique", model: "a" },
     { label: "a-simple", model: "a" },
     { label: "b", model: "b" },
   ];
-  assert.equal(wayAfter(ways, 0, EXHAUSTED), 1);
-  assert.equal(wayAfter(ways, 1, EXHAUSTED), 3);
+  assert.equal(wayAfter(ways, 0, EXHAUSTED), 3);
   assert.equal(wayAfter(ways, 0, GONE), 3);
   assert.equal(wayAfter(ways, 0, "refus : langue inconnue"), 1);
   assert.equal(wayAfter(ways, 3, GONE), 4);

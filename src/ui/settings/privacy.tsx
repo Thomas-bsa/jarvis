@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Profile } from "@/core/types";
 import { eraseEverything } from "@/server/actions/settings";
@@ -23,6 +24,10 @@ export function Privacy({ profile, onChange }: { profile: Profile; onChange: (c:
           <Icon name="telecharger" className="-ml-0.5 size-[1.125rem]" />
           Tout télécharger
         </a>
+        <Link href="/journal" className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-trait-fort px-4 text-[0.9375rem] hover:border-glace hover:text-glace">
+          <Icon name="journal" className="-ml-0.5 size-[1.125rem]" />
+          Journal des actions
+        </Link>
         <Erase />
       </div>
     </Section>

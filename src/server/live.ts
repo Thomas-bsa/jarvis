@@ -5,7 +5,7 @@ import { isClassic } from "@/core/voices";
 import { cached, db } from "./db";
 import { GEMINI, gemini } from "./gemini";
 import { closestClassic } from "./speech";
-import { ASIDE, liveTools } from "./tools";
+import { ASIDE, GUARDED, liveTools } from "./tools";
 
 // Opens the way for a live voice conversation between the device and Gemini.
 // The device never sees the real key: it gets a short-lived pass, and an ordered list
@@ -30,20 +30,16 @@ interface Session {
 }
 
 interface Extras {
-  /** Google search, which has its own quota. */
-  search?: boolean;
   /** Everything recent models can do. Without it: only what every model has always accepted. */
   full?: boolean;
   /** One of the thirty voices that every model knows. */
   classic?: boolean;
 }
 
-function attempt(model: string, { system, profile }: Session, { search = false, full = false, classic = !full }: Extras): LiveAttempt {
+function attempt(model: string, { system, profile }: Session, { full = false, classic = !full }: Extras): LiveAttempt {
   const voice = classic ? closestClassic(profile.voice) : profile.voice;
-  const tools: object[] = [{ functionDeclarations: liveTools(full) }];
-  if (search) tools.push({ googleSearch: {} });
   return {
-    label: `${model}${search ? "+web" : ""}${full ? (classic ? "-classique" : "") : "-simple"}`,
+    label: `${model}${full ? (classic ? "-classique" : "") : "-simple"}`,
     model,
     async: full,
     setup: {
@@ -58,7 +54,7 @@ function attempt(model: string, { system, profile }: Session, { search = false, 
         ...(full ? { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" } : {}),
       },
       systemInstruction: { parts: [{ text: system }] },
-      tools,
+      tools: [{ functionDeclarations: liveTools(full) }],
       inputAudioTranscription: full ? { languageCodes: ["fr-FR"], customVocabulary: ["Delta"] } : {},
       outputAudioTranscription: {},
       // Old parts of a long talk fade out: no time limit, and the free quota lasts. What fades
@@ -73,7 +69,6 @@ function attempt(model: string, { system, profile }: Session, { search = false, 
 function waysWith(model: string, place: number, profile: Profile): Extras[] {
   const ways: Extras[] = [];
   if (modern(model)) {
-    if (place < 2) ways.push({ full: true, search: true });
     ways.push({ full: true });
     // A voice from the larger catalogue may be unknown to this model.
     if (place === 0 && !isClassic(profile.voice.id)) ways.push({ full: true, classic: true });
@@ -95,7 +90,7 @@ export async function openTicket(session: Session): Promise<LiveTicket> {
   attempts.sort((a, b) => since(a) - since(b));
   // Nothing answered a moment ago: one try is enough before the relay, a different one each time.
   const hopeless = attempts.every(since) && Date.now() - Number(history?.down ?? 0) < 20 * MINUTE;
-  return { ...pass, attempts: hopeless ? attempts.slice(0, 1) : attempts, aside: ASIDE };
+  return { ...pass, attempts: hopeless ? attempts.slice(0, 1) : attempts, aside: ASIDE, guarded: GUARDED };
 }
 
 const HOUR = 60 * MINUTE;

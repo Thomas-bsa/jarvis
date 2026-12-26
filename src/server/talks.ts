@@ -1,4 +1,5 @@
 import "server-only";
+import { scrub } from "@/core/secrets";
 import { clip, fold, likeness } from "@/core/text";
 import { clock, dayOf, hourOf, longDay, toLocal } from "@/core/time";
 import type { Line, Profile } from "@/core/types";
@@ -33,7 +34,8 @@ const goodDate = (v: unknown): number | null => {
 function clean(raw: unknown): Line[] {
   const out: Line[] = [];
   for (const l of Array.isArray(raw) ? (raw as Partial<Line>[]) : []) {
-    const text = typeof l?.text === "string" ? l.text.trim().slice(0, 4000) : "";
+    // A password said aloud must not stay in Delta's memory.
+    const text = typeof l?.text === "string" ? scrub(l.text.trim().slice(0, 4000)) : "";
     if (text) out.push({ who: l.who === "moi" ? "moi" : "delta", text });
   }
   return out.slice(-2000);

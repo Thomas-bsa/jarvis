@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { nothingDue, rightKey, tick } from "@/server/horloge";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 // The knock on the door, every minute, from Supabase or from a clock service.
 // The key travels in a header, or in the address (?cle=…) for simple services.

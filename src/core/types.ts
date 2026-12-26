@@ -27,6 +27,12 @@ export interface City {
   tz: string;
 }
 
+/** Colours of Delta's light, and the shapes it can take. */
+export const COLOURS = ["glace", "ambre", "rubis", "emeraude", "amethyste", "rose", "platine"] as const;
+export type Colour = (typeof COLOURS)[number];
+export const SHAPES = ["delta", "orbe", "visage"] as const;
+export type Shape = (typeof SHAPES)[number];
+
 export interface Profile {
   born: boolean;
   name: string;
@@ -49,6 +55,13 @@ export interface Profile {
   sounds: boolean;
   /** Minutes of warning before an appointment, 0 = never. */
   warnBefore: number;
+  /** One small step at a time, for a mind that wanders. */
+  focus: boolean;
+  /** Always French, or the language in which Delta is spoken to. */
+  tongue: "fr" | "auto";
+  look: { colour: Colour; shape: Shape };
+  /** Once the owner's voice is known, leave the others unanswered. */
+  onlyMe: boolean;
 }
 
 // ---------- Agenda ----------
@@ -145,7 +158,7 @@ export interface Fact {
   was?: string;
 }
 
-export const MEMORY_VIEWS = ["faits", "notes", "conversations"] as const;
+export const MEMORY_VIEWS = ["faits", "notes", "documents", "conversations"] as const;
 export type MemoryView = (typeof MEMORY_VIEWS)[number];
 
 export interface Line {
@@ -167,6 +180,10 @@ export interface Talk {
 
 export interface Protocol {
   name: string;
+  /** "je rentre": said or written, it starts the protocol. */
+  phrase?: string;
+  /** Secret end of the address that starts it from outside: an automation, a sticker, a button. */
+  door?: string | null;
   instruction: string;
   /** "07:15", or null when it only runs on request. */
   time: string | null;
@@ -183,6 +200,73 @@ export interface Brief {
   at: string;
   heard: boolean;
 }
+
+/** Something Delta keeps an eye on, and speaks about only when it changes. */
+export interface Watch {
+  /** "le prix de la Switch 2 passe sous 400 euros" */
+  what: string;
+  /** A page to read instead of searching the web. */
+  page: string | null;
+  /** Hours between two looks. */
+  every: number;
+  /** Stops by itself once it has happened. */
+  once: boolean;
+  active: boolean;
+  /** Next look. */
+  next: string;
+  last: string | null;
+  /** What was true at the last look. */
+  known: string;
+  /** What was announced last, and when. */
+  news: string;
+  newsAt: string | null;
+  failures: number;
+}
+
+/** A long search that goes on by itself. */
+export interface Quest {
+  question: string;
+  state: "cherche" | "ecrit" | "fini" | "rate";
+  plan: string[];
+  found: { question: string; answer: string; sources: Source[] }[];
+  /** The note that holds the report. */
+  note: string | null;
+  summary: string;
+  tries: number;
+  /** Last sign of life: a search that stopped halfway is taken up again. */
+  beat: string;
+}
+
+export interface Source {
+  title: string;
+  url: string;
+}
+
+/** A file whose words Delta has read. The file itself stays where it was. */
+export interface Paper {
+  name: string;
+  kind: "pdf" | "texte" | "tableur" | "presentation" | "image" | "page";
+  pages: number;
+  text: string;
+  summary: string;
+  /** Where a web page came from. */
+  url?: string;
+}
+
+/** One thing Delta did, and how it ended. */
+export interface Trace {
+  tool: string;
+  what: string;
+  said: string;
+  ok: boolean;
+  /** Something is no longer as it was. */
+  changed: boolean;
+  place: Place;
+}
+
+/** From where Delta is being talked to. */
+export const PLACES = ["voix", "ecrit", "telegram", "seul"] as const;
+export type Place = (typeof PLACES)[number];
 
 /** Something outside Delta that it can trigger: lights, a scenario, a script… */
 export interface Connection {
@@ -239,7 +323,24 @@ export type PanelBody =
   | { kind: "courbe"; functions: string[]; min: number; max: number }
   | { kind: "sante"; topic: Topic; from: Day; to: Day; today: Day; days: HealthDays }
   | { kind: "lien"; label: string; url: string; detail: string }
-  | { kind: "photo"; src: string };
+  | { kind: "photo"; src: string }
+  | { kind: "web"; markdown: string; sources: Source[]; searches: string[] }
+  | { kind: "mails"; mails: MailLine[] }
+  | { kind: "mail"; mail: MailLine; body: string; files: string[] }
+  | { kind: "brouillon"; held: string; to: string; subject: string; body: string; from: string }
+  | { kind: "accord"; held: string; what: string; button: string }
+  | { kind: "copie"; text: string }
+  | { kind: "coller" };
+
+export interface MailLine {
+  id: string;
+  from: string;
+  address: string;
+  subject: string;
+  at: Local;
+  preview: string;
+  unread: boolean;
+}
 
 export type Panel = { id: string; title: string } & PanelBody;
 export type NewPanel = { title: string } & PanelBody;
@@ -248,9 +349,13 @@ export type NewPanel = { title: string } & PanelBody;
 export type Effect =
   | { do: "minuteur"; id: string; name: string; end: number; total: number }
   | { do: "arreter-minuteur"; name: string }
+  /** What was waiting for a yes is done: its panel can go. */
+  | { do: "regle" }
   | { do: "camera"; on: boolean; facing: "user" | "environment" }
   | { do: "effacer" }
   | { do: "page"; path: string }
+  /** Something goes on without Delta: say when it is done. */
+  | { do: "travail"; id: string; title: string }
   /** Start the conversation again at once, with the new voice. */
   | { do: "relancer" }
   | { do: "terminer" };
@@ -281,6 +386,8 @@ export interface LiveTicket {
   expires: number;
   /** Tools that work while Delta keeps talking. */
   aside: string[];
+  /** Tools that need the owner's own words, whole. */
+  guarded: string[];
   /** The conversation sent along with the request is now safe. */
   kept?: boolean;
 }

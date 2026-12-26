@@ -7,6 +7,7 @@ import { clock, dayOf, hourOf, longDay, nearDay, toLocal } from "@/core/time";
 import type { Profile, Weather } from "@/core/types";
 import type { Suggestion, Today } from "@/server/today";
 import { changeItem, hearBrief } from "@/server/actions/agenda";
+import { takeShared, type Shared } from "@/voice/partage";
 import { Dial } from "./dial";
 import { engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
@@ -19,8 +20,8 @@ export interface ConsoleProps {
   profile: Profile;
   today: Today;
   weather: Promise<Weather | null>;
-  /** Why the console was opened: a notification, or the first meeting. */
-  start: { protocol: { id: string; name: string } | null; message: Today["message"]; born: boolean };
+  /** Why the console was opened: a notification, the first meeting, or something shared by another application. */
+  start: { protocol: { id: string; name: string } | null; message: Today["message"]; born: boolean; shared: boolean };
 }
 
 export function Console({ profile, today, weather, start }: ConsoleProps) {
@@ -212,6 +213,8 @@ function Welcome({ today, start }: { today: Today; start: ConsoleProps["start"] 
     );
   }
 
+  if (start.shared) return <SharedWelcome onLeave={leave} />;
+
   if (start.protocol) {
     const { name } = start.protocol;
     return (
@@ -259,6 +262,43 @@ function Suggestions({ list }: { list: Suggestion[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Something came from another application. A tap is needed anyway, for the sound. */
+function SharedWelcome({ onLeave }: { onLeave: () => void }) {
+  const [shared, setShared] = useState<Shared | null | "waiting">("waiting");
+  useEffect(() => {
+    let mine = true;
+    void takeShared().then((s) => mine && setShared(s));
+    return () => {
+      mine = false;
+    };
+  }, []);
+  if (shared === "waiting") return <p className="text-center text-brume">Un instant.</p>;
+  const what = shared && (shared.files.length > 1 ? `${shared.files.length} fichiers` : (shared.files[0]?.name ?? (shared.title || shared.url || shared.text.slice(0, 120))));
+  return (
+    <div className="mx-auto max-w-xl text-center">
+      <h1 className="font-serif text-[1.875rem] leading-tight lg:text-4xl">{what ? "Tu m'as partagé" : "Rien n'est arrivé"}</h1>
+      <p className="mx-auto mt-2 line-clamp-3 max-w-md break-words text-brume">{what || "Le partage n'a pas abouti. Recommence depuis l'autre application."}</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        {shared && what && (
+          <Button
+            tone="plein"
+            icon="oeil"
+            onClick={() => {
+              void engine.takeShared(shared);
+              onLeave();
+            }}
+          >
+            Regarder avec Delta
+          </Button>
+        )}
+        <Button tone="nu" onClick={onLeave}>
+          Fermer
+        </Button>
+      </div>
+    </div>
   );
 }
 

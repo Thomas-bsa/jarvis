@@ -1,5 +1,5 @@
 import "server-only";
-import type { Profile, Timing, ToolResult } from "@/core/types";
+import type { Place, Profile, Timing, ToolResult } from "@/core/types";
 
 // How a capability is described to Gemini, and how its arguments are read back.
 // Models make small mistakes (a number as text, a single item instead of a list…):
@@ -14,6 +14,14 @@ export interface ToolContext {
   image: string | null;
   /** The conversation going on. */
   talk?: string | null;
+  /** The owner's own last words, as the device heard them. The model cannot write here. */
+  said?: string | null;
+  /** What Delta had said just before: a "yes" answers it. */
+  asked?: string | null;
+  /** The owner touched the button: no need to ask. */
+  sure?: boolean;
+  /** From where Delta is being talked to. */
+  place: Place;
 }
 
 export interface Tool {
@@ -23,6 +31,8 @@ export interface Tool {
   required?: string[];
   /** Set when Delta keeps talking while the tool works: how the answer lands. */
   timing?: Timing;
+  /** Cannot be undone: says what is about to happen, and waits for the owner's word. */
+  asks?(args: Args): string | null;
   run(args: Args, ctx: ToolContext): Promise<ToolResult>;
 }
 

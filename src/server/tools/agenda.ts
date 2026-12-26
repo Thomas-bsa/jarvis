@@ -188,6 +188,7 @@ export const agendaTools: Tool[] = [
       prevenir_invites: TELL,
     },
     required: ["evenement"],
+    asks: (args) => `retirer « ${str(args.evenement, 80)} » de l'agenda`,
     async run(args, { profile }) {
       const only = parseLocal(args.date);
       const o = await findEvent(str(args.evenement), only ? dayOf(only) : null, profile);
@@ -242,6 +243,7 @@ export const agendaTools: Tool[] = [
     about: "Annule un rappel programmé.",
     args: { texte: text("le rappel, même approximatif") },
     required: ["texte"],
+    asks: (args) => `annuler le rappel « ${str(args.texte, 80)} »`,
     async run(args) {
       const pending = (await db.all("reminder")).filter((r) => !r.sent || r.repeat !== "jamais");
       const r = find(pending, str(args.texte), (x) => x.text);

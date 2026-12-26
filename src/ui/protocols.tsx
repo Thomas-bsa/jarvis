@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState } from "react";
 import { clock, dayOf, daysWords, nearDay } from "@/core/time";
 import type { Connection, Local, Protocol } from "@/core/types";
-import { deleteConnection, deleteProtocol, saveConnection, saveProtocol, switchProtocol, tryConnection } from "@/server/actions/automation";
+import {
+  deleteConnection, deleteProtocol, deleteWatch, lookNow, saveConnection, saveProtocol, saveWatch, switchProtocol, switchWatch, tryConnection, type WatchDraft,
+} from "@/server/actions/automation";
 import { engine } from "./engine";
 import { Icon } from "./icons";
 import { Button, Choice, Field, IconButton, Problem, Remove, Sheet, Switch, useAct } from "./kit";
@@ -13,19 +15,34 @@ import { Nothing, Page, Section } from "./page";
 
 type KnownProtocol = Protocol & { id: string; next: Local | null };
 type KnownConnection = Connection & { id: string };
+interface KnownWatch {
+  id: string;
+  what: string;
+  page: string | null;
+  every: number;
+  once: boolean;
+  active: boolean;
+  known: string;
+  news: string;
+  last: Local | null;
+  newsAt: Local | null;
+  failures: number;
+}
 
 export interface ProtocolsPageProps {
   now: Local;
   /** Does the clock run, so that scheduled protocols really start? */
   clock: boolean;
   protocols: KnownProtocol[];
+  watches: KnownWatch[];
   connections: KnownConnection[];
 }
 
-export function ProtocolsPage({ now, clock: ticking, protocols, connections }: ProtocolsPageProps) {
+export function ProtocolsPage({ now, clock: ticking, protocols, watches, connections }: ProtocolsPageProps) {
   const [protocol, setProtocol] = useState<KnownProtocol | "new" | null>(null);
   const [connection, setConnection] = useState<KnownConnection | "new" | null>(null);
-  const scheduled = protocols.some((p) => p.time && p.active);
+  const [watch, setWatch] = useState<KnownWatch | "new" | null>(null);
+  const scheduled = protocols.some((p) => p.time && p.active) || watches.some((w) => w.active);
   return (
     <Page
       title="Protocoles"
@@ -54,6 +71,26 @@ export function ProtocolsPage({ now, clock: ticking, protocols, connections }: P
         ))}
       </ul>
       {!protocols.length && <Nothing>Aucun protocole. Crée le premier, ou dis à Delta : « Crée un protocole Départ qui me dit la météo et ce que je ne dois pas oublier ».</Nothing>}
+
+      <Section
+        id="veilles"
+        className="mt-14"
+        title="Veilles"
+        note="Ce que Delta surveille sur le web à ta place. Il ne te prévient que si ça change : une baisse de prix, une date annoncée, un résultat."
+        action={
+          <Button icon="plus" onClick={() => setWatch("new")}>
+            Ajouter
+          </Button>
+        }
+      >
+        {watches.length > 0 && (
+          <ul className="divide-y divide-trait border-y border-trait">
+            {watches.map((w) => (
+              <WatchRow key={w.id} w={w} now={now} onEdit={() => setWatch(w)} />
+            ))}
+          </ul>
+        )}
+      </Section>
 
       <Section
         className="mt-14"
@@ -85,6 +122,11 @@ export function ProtocolsPage({ now, clock: ticking, protocols, connections }: P
       {protocol && (
         <Sheet title={protocol === "new" ? "Nouveau protocole" : `Protocole ${protocol.name}`} onClose={() => setProtocol(null)}>
           <ProtocolForm p={protocol === "new" ? null : protocol} onDone={() => setProtocol(null)} />
+        </Sheet>
+      )}
+      {watch && (
+        <Sheet title={watch === "new" ? "Nouvelle veille" : "Veille"} onClose={() => setWatch(null)}>
+          <WatchForm w={watch === "new" ? null : watch} onDone={() => setWatch(null)} />
         </Sheet>
       )}
       {connection && (
@@ -200,6 +242,88 @@ function ProtocolForm({ p, onDone }: { p: KnownProtocol | null; onDone: () => vo
           Enregistrer
         </Button>
         {p && <Remove label="Supprimer" busy={busy} onConfirm={() => run(() => deleteProtocol(p.id), onDone)} />}
+      </div>
+    </form>
+  );
+}
+
+const RHYTHMS = [
+  { value: 1, label: "Heure" },
+  { value: 3, label: "3 heures" },
+  { value: 6, label: "6 heures" },
+  { value: 12, label: "12 heures" },
+  { value: 24, label: "Jour" },
+  { value: 168, label: "Semaine" },
+];
+const rhythm = (h: number) => (h === 1 ? "toutes les heures" : h === 24 ? "chaque jour" : h === 168 ? "chaque semaine" : `toutes les ${h} heures`);
+
+function WatchRow({ w, now, onEdit }: { w: KnownWatch; now: Local; onEdit: () => void }) {
+  const { run, busy, error, said } = useAct();
+  const [active, setActive] = useOptimistic(w.active);
+  const moment = (at: Local) => `${nearDay(dayOf(at), dayOf(now))} à ${clock(at.slice(11, 16))}`;
+  return (
+    <li className="flex items-start gap-3 py-4">
+      <Icon name="oeil" className="mt-1 size-5 shrink-0 text-brume" />
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={onEdit} className="block w-full text-left leading-snug hover:text-glace">
+          {w.what}
+        </button>
+        {w.news && w.newsAt && (
+          <p className="mt-1 text-sm text-ambre">
+            {w.news} <span className="text-brume">({moment(w.newsAt)})</span>
+          </p>
+        )}
+        {w.known && w.known !== w.news && <p className="mt-1 text-sm text-brume">{w.known}</p>}
+        <p className="mt-1 text-[0.8125rem] text-brume/80">
+          <span className="inline-block first-letter:uppercase">{rhythm(w.every)}</span>
+          {w.last ? `. Vu ${moment(w.last)}` : active ? ". Premier regard en cours" : ""}
+          {w.failures > 1 && active && ". Les derniers essais n'ont pas répondu"}
+        </p>
+        <p role="status" className={`text-sm ${error ? "text-braise" : "text-sauge"}`}>
+          {error ?? said}
+        </p>
+      </div>
+      <IconButton icon="retourner" label="Regarder maintenant" disabled={busy} onClick={() => run(() => lookNow(w.id))} className={busy ? "animate-pouls" : ""} />
+      <Switch
+        name={`Surveiller : ${w.what}`}
+        checked={active}
+        onChange={(on) =>
+          run(() => {
+            setActive(on);
+            return switchWatch(w.id, on);
+          })
+        }
+      />
+    </li>
+  );
+}
+
+function WatchForm({ w, onDone }: { w: KnownWatch | null; onDone: () => void }) {
+  const [x, setX] = useState<WatchDraft>({ what: w?.what ?? "", page: w?.page ?? "", every: w?.every ?? 6, once: w?.once ?? false });
+  const { run, busy, error } = useAct();
+  const change = (y: Partial<WatchDraft>) => setX({ ...x, ...y });
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveWatch(w?.id ?? null, x), onDone);
+      }}
+    >
+      <Field label="Ce qu'il faut surveiller" hint="Une phrase complète, avec la condition s'il y en a une.">
+        <textarea value={x.what} onChange={(e) => change({ what: e.target.value })} required rows={2} maxLength={300} autoFocus={!w} placeholder="Le prix du casque Sony WH-1000XM6 passe sous 300 euros" className="champ" />
+      </Field>
+      <Field label="Une page précise (facultatif)" hint="Sans adresse, Delta cherche sur tout le web.">
+        <input value={x.page} onChange={(e) => change({ page: e.target.value })} inputMode="url" autoComplete="off" spellCheck={false} maxLength={2000} placeholder="https://" className="champ" />
+      </Field>
+      <Choice label="Regarder à chaque" value={x.every} options={RHYTHMS} onChange={(every) => change({ every })} />
+      <Switch label="Une seule fois" hint="La veille s'arrête dès que c'est arrivé." checked={x.once} onChange={(once) => change({ once })} />
+      <Problem>{error}</Problem>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button type="submit" tone="plein" busy={busy}>
+          Surveiller
+        </Button>
+        {w && <Remove label="Supprimer" busy={busy} onConfirm={() => run(() => deleteWatch(w.id), onDone)} />}
       </div>
     </form>
   );

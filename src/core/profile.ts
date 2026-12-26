@@ -18,6 +18,10 @@ export const DEFAULT_PROFILE: Profile = {
   bargeIn: true,
   sounds: true,
   warnBefore: 15,
+  focus: false,
+  tongue: "fr",
+  look: { colour: "glace", shape: "delta" },
+  onlyMe: false,
 };
 
 /** Fills what a stored profile lacks, so that new settings never break an old one. */
@@ -31,5 +35,6 @@ export function completeProfile(stored: Partial<Profile> | null): Profile {
     city: { ...PARIS, ...stored?.city },
     voice: { ...DEFAULT_VOICE, ...stored?.voice },
     traits: { ...DEFAULT_PROFILE.traits, ...stored?.traits },
+    look: { ...DEFAULT_PROFILE.look, ...stored?.look },
   };
 }

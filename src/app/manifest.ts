@@ -16,6 +16,18 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icones/delta-512.png", sizes: "512x512", type: "image/png" },
       { src: "/icones/delta-plein-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    // "Partager avec Delta", from a photo, a web page or a file.
+    share_target: {
+      action: "/partage",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "titre",
+        text: "texte",
+        url: "lien",
+        files: [{ name: "fichiers", accept: ["image/*", "application/pdf", ".pdf", "text/*", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".csv", ".md", ".txt"] }],
+      },
+    },
     shortcuts: [
       { name: "Ma journée", url: "/journee" },
       { name: "Mémoire", url: "/memoire" },

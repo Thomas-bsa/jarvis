@@ -6,7 +6,7 @@ import { planNext } from "@/server/horloge";
 import { getProfile } from "@/server/profile";
 import { converse } from "@/server/relay";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /** One exchange without the live line: a recording or a written message, and Delta's answer. */
 export const POST = owned(async (request) => {
@@ -19,7 +19,7 @@ export const POST = owned(async (request) => {
       if (!heard) return Response.json({ entendu: "", texte: "", panels: [], effects: [] });
       lines.push({ who: "moi", text: heard });
     }
-    const reply = await converse({ profile: await getProfile(), lines, image, present: true, talk: conversation ?? null });
+    const reply = await converse({ profile: await getProfile(), lines, image, place: "ecrit", talk: conversation ?? null });
     if (reply.changed) after(() => planNext());
     return Response.json({ entendu: heard, texte: reply.text, panels: reply.panels, effects: reply.effects, changed: reply.changed });
   } catch (e) {

@@ -85,6 +85,7 @@ export const listTools: Tool[] = [
       liste: text("nom de la liste, si utile"),
     },
     required: ["elements", "action"],
+    asks: (args) => (args.action === "supprimer" ? `supprimer ${join(strings(args.elements).slice(0, 4).map((e) => `« ${clip(e, 40)} »`))} de la liste` : null),
     async run(args) {
       const action = oneOf(args.action, ["cocher", "decocher", "supprimer"], "cocher");
       const all = await db.all("item");

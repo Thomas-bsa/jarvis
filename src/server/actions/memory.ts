@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { requireOwner } from "../auth";
 import { db } from "../db";
 import { act, block, line, need, type Outcome } from "./common";
 
@@ -28,6 +29,20 @@ export async function saveNote(id: string | null, note: { title: string; body: s
 
 export async function deleteNote(id: string): Promise<Outcome> {
   return act(async () => void (await db.remove("note", id)));
+}
+
+/** The words of a document are heavy: they come only when it is opened. */
+export async function readPaper(id: string): Promise<string> {
+  await requireOwner();
+  return (await db.get("document", String(id)))?.text ?? "";
+}
+
+export async function renamePaper(id: string, name: string): Promise<Outcome> {
+  return act(async () => void need(await db.patch("document", id, { name: need(line(name, 120), "Donne-lui un nom.") }), "Ce document n'existe plus."));
+}
+
+export async function deletePaper(id: string): Promise<Outcome> {
+  return act(async () => void (await db.remove("document", id)));
 }
 
 export async function deleteTalk(id: string): Promise<Outcome> {

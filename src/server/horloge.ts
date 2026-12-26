@@ -1,15 +1,18 @@
 import "server-only";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { clip } from "@/core/text";
-import { addDays, addMinutes, clock, dayOf, duration, hourOf, minutesBetween, nextTime, now, toDate, weekday } from "@/core/time";
+import { addDays, addMinutes, clock, dayOf, duration, hourOf, minutesBetween, nextTime, now, toDate, toLocal, weekday } from "@/core/time";
 import type { Profile } from "@/core/types";
 import { agendaBetween } from "./agenda";
 import { databaseVariable, db, sql, type Doc } from "./db";
 import { syncHealth } from "./google/health";
+import { LOG_DAYS } from "./log";
 import { getProfile } from "./profile";
 import { notify } from "./push";
 import { converse } from "./relay";
+import { resumeQuests } from "./research";
 import { digestPending } from "./talks";
+import { runWatches } from "./watches";
 
 // Delta's sense of time. Something outside knocks every minute (Supabase, or any free
 // clock service); Delta then rings reminders, warns of appointments and runs protocols.
@@ -21,6 +24,8 @@ export interface Report {
   protocols: number;
   digests: number;
   health: number;
+  watches: number;
+  quests: number;
 }
 
 /** How late a protocol may still run when the clock was stopped. */
@@ -30,7 +35,7 @@ export async function tick(): Promise<Report> {
   const profile = await getProfile();
   const current = now(profile.city.tz);
   await touch({ last: new Date().toISOString() });
-  const report: Report = { reminders: 0, warnings: 0, protocols: 0, digests: 0, health: 0 };
+  const report: Report = { reminders: 0, warnings: 0, protocols: 0, digests: 0, health: 0, watches: 0, quests: 0 };
   const attempt = async (key: keyof Report, work: () => Promise<number>) => {
     report[key] = await work().catch((e) => {
       console.error("horloge", key, e);
@@ -43,6 +48,8 @@ export async function tick(): Promise<Report> {
   await attempt("health", () => readHealth(profile));
   await attempt("protocols", () => runProtocols(profile, current));
   await attempt("digests", () => digestPending(1));
+  await attempt("quests", () => resumeQuests(profile));
+  await attempt("watches", () => runWatches(profile));
   await tidy();
   await planNext(profile);
   return report;
@@ -114,7 +121,7 @@ export async function runAlone(p: Doc<"protocol">, profile: Profile): Promise<vo
   try {
     const { text } = await converse({
       profile,
-      present: false,
+      place: "seul",
       timeout: 60000,
       lines: [
         {
@@ -139,6 +146,9 @@ async function tidy(): Promise<void> {
     await db.removeBefore("attempt", ago(1));
     await db.removeBefore("brief", ago(30));
     await db.removeBefore("cache", ago(20));
+    await db.removeBefore("quest", ago(30));
+    await db.removeBefore("held", ago(1));
+    await db.removeBefore("log", ago(LOG_DAYS));
     const done = (await db.all("reminder")).filter((r) => r.sent && r.repeat === "jamais" && Date.parse(r.sent) < ago(3).getTime());
     await db.remove("reminder", ...done.map((r) => r.id));
   } catch (e) {
@@ -157,7 +167,7 @@ export async function planNext(known?: Profile): Promise<void> {
     const tz = profile.city.tz;
     const current = now(tz);
     const today = dayOf(current);
-    const { reminder, protocol } = await db.several("reminder", "protocol");
+    const { reminder, protocol, watch } = await db.several("reminder", "protocol", "watch");
     const times = reminder.filter((r) => !r.sent || r.repeat !== "jamais").map((r) => r.at);
     if (profile.warnBefore) {
       const { items } = await agendaBetween(today, addDays(today, 1), profile);
@@ -173,6 +183,8 @@ export async function planNext(known?: Profile): Promise<void> {
         }
       }
     }
+    // A look that is due but still waiting its turn is taken a minute from now.
+    for (const w of watch) if (w.active) times.push(Date.parse(w.next) <= Date.now() ? addMinutes(current, 1) : addMinutes(toLocal(new Date(w.next), tz), 1));
     const next = times.filter((t) => t > current).sort()[0];
     await touch({ next: next ? toDate(next, tz).toISOString() : null });
   } catch (e) {
