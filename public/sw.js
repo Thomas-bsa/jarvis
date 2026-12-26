@@ -4,7 +4,8 @@ const SHARED = "delta-partage";
 /** What the pages keep: small models that run on the device. */
 const KEPT = [SHARED, "delta-modeles"];
 
-self.addEventListener("install", () => self.skipWaiting());
+// A new version waits for the application to be closed (no skipWaiting): taking over at once would
+// cut the page being loaded through the older one, and that page would never open.
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
