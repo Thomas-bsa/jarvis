@@ -1,8 +1,10 @@
 import "server-only";
+import { unprompted } from "@/core/brains";
 import { scrub } from "@/core/secrets";
+import { clip } from "@/core/text";
 import type { DeviceState, Effect, Line, NewPanel, Place, Profile } from "@/core/types";
 import { newId } from "./db";
-import { think, type Content, type Part } from "./gemini";
+import { GeminiError, think, type Content, type Part } from "./gemini";
 import { context, persona } from "./persona";
 import { runTool, writtenTools } from "./tools";
 
@@ -14,6 +16,8 @@ export interface Reply {
   panels: NewPanel[];
   effects: Effect[];
   changed: boolean;
+  /** Another AI answered, because Google had nothing left to give. */
+  by?: string;
 }
 
 interface Request {
@@ -47,6 +51,7 @@ export async function converse({ profile, lines, image = null, place, talk = nul
   const system = `${persona(profile, place === "telegram" || place === "raccourci" ? place : "ecrit")}\n\n${await context(profile, { talk, sentence: said })}`;
   const reply: Reply = { text: "", panels: [], effects: [], changed: false };
   const deadline = Date.now() + timeout;
+  let done: string[] = [];
 
   for (let round = 0; round < 6; round++) {
     const last = round === 5;
@@ -56,13 +61,24 @@ export async function converse({ profile, lines, image = null, place, talk = nul
       tools: last ? [] : [{ functionDeclarations: writtenTools(place) }],
       effort: "LOW",
       timeout: Math.max(8000, deadline - Date.now()),
+    }).catch((e) => {
+      if (e instanceof GeminiError && done.length) return null;
+      throw e;
     });
+    if (!answer) {
+      // The work is done, and only the words are missing: the tools have some of their own.
+      reply.text = clip(done.map(unprompted).filter(Boolean).join("\n"), 900) || "C'est fait.";
+      break;
+    }
+    if (answer.by) reply.by = answer.by;
     if (answer.text) reply.text = answer.text;
     if (!answer.calls.length) break;
     contents.push(answer.content);
+    done = [];
     const parts: Part[] = await Promise.all(
       answer.calls.map(async (call) => {
         const r = await runTool(call.name, call.args ?? {}, { profile, image, talk, said, asked, turn, device, place });
+        if (r.ok) done.push(r.message);
         if (r.panel) reply.panels.push(r.panel);
         if (r.effect) reply.effects.push(r.effect);
         reply.changed ||= Boolean(r.changed);

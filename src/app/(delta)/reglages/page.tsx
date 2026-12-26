@@ -8,6 +8,7 @@ import { googleState } from "@/server/google/state";
 import { clockInstalled, clockKey, siteUrl } from "@/server/horloge";
 import { getProfile } from "@/server/profile";
 import { clockRunning } from "@/server/readiness";
+import { spareState } from "@/server/spares";
 import { telegramState } from "@/server/telegram/link";
 import { SettingsPage } from "@/ui/settings";
 
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Réglages" };
 
 export default async function Reglages({ searchParams }: PageProps<"/reglages">) {
   await requireOwner();
-  const [profile, calendars, running, installed, key, devices, telegram, h] = await Promise.all([
+  const [profile, calendars, running, installed, key, devices, telegram, spares, h] = await Promise.all([
     getProfile(),
     db.all("calendar"),
     clockRunning(),
@@ -24,6 +25,7 @@ export default async function Reglages({ searchParams }: PageProps<"/reglages">)
     clockKey(),
     devicesOpen(),
     telegramState(),
+    spareState(),
     headers(),
   ]);
   const site = siteUrl({ host: h.get("x-forwarded-host") ?? h.get("host") ?? "", proto: h.get("x-forwarded-proto") ?? "http" });
@@ -36,6 +38,7 @@ export default async function Reglages({ searchParams }: PageProps<"/reglages">)
       calendars={calendars.map((c) => ({ id: c.id, name: c.name, host: hostOf(c.url), twin: google.twins.includes(c.id) }))}
       google={google}
       telegram={telegram}
+      spares={spares}
       ending={endingOf((await searchParams).google)}
       clock={{ running, installed, builtIn: Boolean(databaseVariable()), address: `${site}/api/horloge?cle=${key}` }}
       trial={process.env.VERCEL_ENV === "preview"}

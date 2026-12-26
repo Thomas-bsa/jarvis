@@ -171,6 +171,8 @@ export class Engine {
   private lastWords = 0;
   private expecting = 0;
   private relayBusy = false;
+  /** The AI that stands in for Gemini, once the owner has been told. */
+  private helper: string | null = null;
   /** Cut short by a tap: the rest of this answer still arrives, and must not be heard. */
   private skipping = false;
   private turnOver = true;
@@ -367,6 +369,8 @@ export class Engine {
         r.panels.forEach((p) => this.show(p));
         r.effects.forEach((e) => this.effect(e));
         if (r.changed) this.setup?.refresh();
+        if (r.by && r.by !== this.helper) this.tell(`Gemini ne peut pas répondre pour le moment : ${r.by} répond à sa place.`);
+        this.helper = r.by ?? null;
       },
       thinking: (on) => {
         this.relayBusy = on;

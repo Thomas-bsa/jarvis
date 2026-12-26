@@ -6,6 +6,7 @@ import type { Ending } from "@/core/linking";
 import type { Profile } from "@/core/types";
 import { changeProfile } from "@/server/actions/settings";
 import type { GoogleState } from "@/server/google/state";
+import type { SpareState } from "@/server/spares";
 import type { TelegramState } from "@/server/telegram/link";
 import { canListenForName } from "@/voice/eveil";
 import { engine, useEngine } from "../engine";
@@ -21,6 +22,7 @@ import { Privacy } from "./privacy";
 import { LookChoice } from "./look";
 import { MyVoice } from "./my-voice";
 import { SelfTest } from "./selftest";
+import { Spares } from "./spares";
 import { Telegram } from "./telegram";
 import { VoiceChoice } from "./voice-choice";
 
@@ -30,6 +32,7 @@ export interface SettingsPageProps {
   google: GoogleState;
   ending: Ending | null;
   telegram: TelegramState;
+  spares: SpareState[];
   clock: ClockState;
   trial: boolean;
   devices: OpenDevice[];
@@ -46,13 +49,14 @@ const PLACES: [string, string][] = [
   ["google", "Google"],
   ["telegram", "Telegram"],
   ["agendas", "Autres agendas"],
+  ["secours", "IA de secours"],
   ["donnees", "Données"],
   ["acces", "Accès"],
   ["diagnostic", "Diagnostic"],
 ];
 
 /** Every change is kept at once: there is no "save" button to forget. */
-export function SettingsPage({ profile, calendars, google, ending, telegram, clock, trial, devices, minCode }: SettingsPageProps) {
+export function SettingsPage({ profile, calendars, google, ending, telegram, spares, clock, trial, devices, minCode }: SettingsPageProps) {
   const [p, show] = useOptimistic(profile, (x: Profile, c: Partial<Profile>) => ({ ...x, ...c }));
   const [, start] = useTransition();
   // Some parts only appear in the browser: a link to a part further down would otherwise miss it.
@@ -172,6 +176,7 @@ export function SettingsPage({ profile, calendars, google, ending, telegram, clo
           <Google google={google} ending={ending} trial={trial} speaks={p.health} onSpeaks={(health) => change({ health })} />
           <Telegram telegram={telegram} trial={trial} />
           <Calendars calendars={calendars} />
+          <Spares spares={spares} />
           <Privacy profile={p} onChange={change} />
           <Access devices={devices} minCode={minCode} />
           <SelfTest />

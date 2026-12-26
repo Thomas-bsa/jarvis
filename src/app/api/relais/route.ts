@@ -27,7 +27,7 @@ export const POST = owned(async (request) => {
     }
     const reply = await converse({ profile: await getProfile(), lines, image, place: "ecrit", talk: conversation ?? null, device: appareil ?? null });
     if (reply.changed) after(() => planNext());
-    return Response.json({ entendu: heard, texte: reply.text, panels: reply.panels, effects: reply.effects, changed: reply.changed });
+    return Response.json({ entendu: heard, texte: reply.text, panels: reply.panels, effects: reply.effects, changed: reply.changed, par: reply.by });
   } catch (e) {
     if (e instanceof GeminiError) return Response.json({ error: e.message, trouble: e.trouble }, { status: 502 });
     throw e;

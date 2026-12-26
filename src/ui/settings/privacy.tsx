@@ -17,7 +17,7 @@ export function Privacy({ profile, onChange }: { profile: Profile; onChange: (c:
       </div>
       <p className="mt-4 max-w-prose text-[0.9375rem] text-brume">
         Pour comprendre et parler, Delta envoie ta voix, tes textes et ce que tu montres à Gemini, de Google. Avec une clé gratuite, Google peut les relire et s&apos;en servir pour améliorer ses produits : évite d&apos;y confier des
-        secrets. Avec une clé payante, non. Cela vaut aussi pour ton agenda et ta santé quand Delta t&apos;en parle ; pour la santé, un réglage de la partie Google l&apos;empêche.
+        secrets. Avec une clé payante, non. Cela vaut aussi pour ton agenda et ta santé quand Delta t&apos;en parle ; pour la santé, un réglage de la partie Google l&apos;empêche. Si tu as ajouté une IA de secours, ces textes partent chez elle quand elle répond.
       </p>
       <div className="mt-5 flex flex-wrap items-start gap-3">
         <a href="/api/export" download className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-trait-fort px-4 text-[0.9375rem] hover:border-glace hover:text-glace">

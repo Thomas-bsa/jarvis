@@ -103,6 +103,7 @@ async function write(q: Doc<"quest">, found: Doc<"quest">["found"], profile: Pro
   const { text } = await think({
     system: WRITER,
     effort: "HIGH",
+    deep: true,
     timeout: 110000,
     contents: [{ role: "user", parts: [{ text: `Demande de ${nameOf(profile)} : ${q.question}\n\n${given.join("\n\n")}\n\nSources :\n${sources.map((s, i) => `[${i + 1}] ${s.title}`).join("\n")}` }] }],
   });

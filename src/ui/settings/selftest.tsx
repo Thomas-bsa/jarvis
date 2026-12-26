@@ -10,6 +10,7 @@ const PARTS: [string, string][] = [
   ["memoire", "Mémoire"],
   ["cle", "Clé Gemini"],
   ["pensee", "Réflexion"],
+  ["secours", "IA de secours"],
   ["voix", "Voix de lecture"],
   ["direct", "Conversation en direct"],
   ["horloge", "Horloge"],

@@ -15,7 +15,7 @@ async function ponder(question: string, { image, profile }: ToolContext): Promis
   const parts: Part[] = [];
   if (image) parts.push({ inlineData: { mimeType: "image/jpeg", data: image } });
   parts.push({ text: `${image ? "L'image montre ce que la personne regarde.\n" : ""}Demande de ${profile.name || "la personne"} : ${question}` });
-  const { text } = await think({ system: EXPERT, contents: [{ role: "user", parts }], effort: "HIGH", timeout: 100000 });
+  const { text } = await think({ system: EXPERT, contents: [{ role: "user", parts }], effort: "HIGH", deep: true, timeout: 100000 });
   const [said, ...rest] = text.split(/^\s*={3,}\s*$/m);
   const board = rest.join("\n").trim();
   return board ? { said: said.trim(), board } : { said: clip(text, 500), board: text };

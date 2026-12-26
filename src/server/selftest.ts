@@ -6,7 +6,7 @@ import { addDays, ago, dayOf, now, toLocal } from "@/core/time";
 import type { Profile } from "@/core/types";
 import { readMessage, say } from "@/voice/wire";
 import { databaseVariable, db } from "./db";
-import { GeminiError, gemini, think } from "./gemini";
+import { GeminiError, OPEN, gemini, think, tryModel } from "./gemini";
 import { clockRunning, reachable } from "./readiness";
 import { calendarList, isShown, readRange as readGoogle } from "./google/calendar";
 import { healthBetween, syncHealth } from "./google/health";
@@ -15,13 +15,14 @@ import { findMails } from "./google/mail";
 import { clockInstalled } from "./horloge";
 import { openTicket, rememberAttempts } from "./live";
 import { searchWeb } from "./sources/search";
+import { trySpares } from "./spares";
 import { speak } from "./speech";
 import { digestPending, worthKeeping } from "./talks";
 import { TelegramError, telegramHealth } from "./telegram/link";
 
 // "Delta, are you all right?" Each part is tried for real, and says in plain words what is wrong.
 
-export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "web", "agenda", "courrier", "sante", "telegram"] as const;
+export const STEPS = ["base", "memoire", "cle", "pensee", "secours", "voix", "direct", "horloge", "notifications", "web", "agenda", "courrier", "sante", "telegram"] as const;
 export type Step = (typeof STEPS)[number];
 export interface Check {
   ok: boolean;
@@ -50,6 +51,8 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
         const a = await think({ contents: [{ role: "user", parts: [{ text: "Réponds par ce seul mot : prêt" }] }], timeout: 25000 });
         return { ok: true, say: `${a.model}, réponse en ${ms()}` };
       }
+      case "secours":
+        return await trySpare();
       case "voix": {
         const wav = await speak("Ma voix fonctionne, et la tienne m'arrive bien.", profile.voice);
         return { ok: wav.length > 5000, say: wav.length > 5000 ? `${profile.voice.label}, synthèse en ${ms()}` : "La voix est revenue vide." };
@@ -88,6 +91,20 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
     if (e instanceof GoogleError || e instanceof TelegramError) return { ok: false, say: e.message };
     return { ok: false, say: e instanceof GeminiError ? `${e.message}${e.detail && e.trouble !== "quota" ? ` (${e.detail.slice(0, 160)})` : ""}` : (e as Error).message };
   }
+}
+
+/** Who answers when Gemini has nothing left: Google's open models, then the services that the owner added. */
+async function trySpare(): Promise<Check> {
+  const start = Date.now();
+  const open = await tryModel(OPEN[0]).then(
+    () => `Gemma répond en ${Date.now() - start} ms`,
+    (e: Error) => (e instanceof GeminiError && e.trouble === "cle" ? "" : e.message.replace("Gemini", "Gemma"))
+  );
+  const others = await trySpares();
+  const good = others.filter((o) => !o.trouble);
+  const said = [open, ...good.map((o) => `${o.name} répond en ${o.ms} ms`), ...others.flatMap((o) => (o.trouble ? [o.trouble.replace(/\.$/, "")] : []))].filter(Boolean).join(" ; ");
+  // One of them is enough to go on.
+  return { ok: open.includes("répond en") || good.length > 0, say: said || "Personne ne peut répondre à la place de Gemini." };
 }
 
 /** Google is asked for real: an authorisation may look fine and be worth nothing. */

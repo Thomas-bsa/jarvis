@@ -13,11 +13,13 @@ interface Answer {
   panels: NewPanel[];
   effects: Effect[];
   changed?: boolean;
+  /** Another AI, which has answered in Gemini's place. */
+  par?: string;
 }
 
 export interface RelayEvents extends LineEvents {
   /** The server has already used the tools: only the results remain to be shown. */
-  results(r: { panels: NewPanel[]; effects: Effect[]; changed: boolean }): void;
+  results(r: { panels: NewPanel[]; effects: Effect[]; changed: boolean; by?: string }): void;
   thinking(on: boolean): void;
   /** Is Delta still talking? */
   speaking(): boolean;
@@ -117,7 +119,7 @@ export class RelayLine implements TalkLine {
       const r = await post<Answer>("/api/relais", { lignes, audio, image: this.context.image(), conversation: this.context.talk, appareil: await this.context.device() }, { signal: this.abort.signal });
       if (this.closed) return;
       if (r.entendu) this.events.heard(r.entendu, false);
-      this.events.results({ panels: r.panels, effects: r.effects, changed: Boolean(r.changed) });
+      this.events.results({ panels: r.panels, effects: r.effects, changed: Boolean(r.changed), by: r.par });
       if (r.texte) await this.speak(r.texte);
       this.events.turn();
     } catch (e) {
