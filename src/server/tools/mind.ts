@@ -45,6 +45,7 @@ export const mindTools: Tool[] = [
   {
     name: "tableau",
     about: "Affiche un texte à l'écran : étapes, comparaison, liste, tableau, formules, code. À utiliser dès que voir aide mieux qu'entendre.",
+    unlogged: ["contenu"],
     args: { titre: text("titre court"), contenu: text("Markdown ; formules en LaTeX entre $…$") },
     required: ["titre", "contenu"],
     async run(args) {

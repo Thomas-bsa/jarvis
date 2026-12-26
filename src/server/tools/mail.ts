@@ -38,6 +38,8 @@ export const mailTools: Tool[] = [
   {
     name: "mail_consulter",
     about: "Lit la boîte Gmail de la personne : messages non lus, recherche, ou un message en entier.",
+    reads: true,
+    unlogged: ["message"],
     args: {
       quoi: choice(["non_lus", "chercher", "lire"], "non lus de la boîte de réception, recherche, ou lecture d'un message"),
       recherche: text("mots, ou syntaxe de Gmail : from:marie facture newer_than:30d has:attachment"),
@@ -70,6 +72,7 @@ export const mailTools: Tool[] = [
   {
     name: "mail_ecrire",
     about: "Prépare un mail, neuf ou en réponse, et l'affiche. Rien ne part : l'envoi vient ensuite, avec mail_envoyer, après un oui.",
+    unlogged: ["texte", "reponse_a"],
     args: {
       a: text("destinataire : son nom, cherché dans la boîte, ou son adresse. Vide pour une réponse"),
       objet: text("objet"),

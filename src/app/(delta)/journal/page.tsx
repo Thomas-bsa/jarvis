@@ -35,7 +35,7 @@ export default async function Journal({ searchParams }: PageProps<"/journal">) {
       <Link href="/reglages#donnees" className="mx-auto -mb-4 flex min-h-10 max-w-5xl items-center gap-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] text-sm text-brume hover:text-encre lg:px-9 lg:pt-6">
         <Icon name="gauche" className="size-4" /> Réglages
       </Link>
-      <Page title="Journal" note={`Tout ce que Delta a fait, gardé ${LOG_DAYS} jours. Les mots de passe et les codes n'y entrent jamais.`}>
+      <Page title="Journal" note={`Tout ce que Delta a fait, gardé ${LOG_DAYS} jours. Ce que contiennent tes messages, tes documents et tes mesures de santé n'y est pas recopié, et les mots de passe n'y entrent jamais.`}>
         <nav aria-label="Filtre" className="mt-6 flex flex-wrap gap-1.5">
           {(Object.keys(VIEWS) as View[]).map((v) => (
             <Link

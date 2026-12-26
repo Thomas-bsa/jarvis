@@ -55,6 +55,7 @@ export const memoryTools: Tool[] = [
   {
     name: "note_enregistrer",
     about: "Enregistre ou complète une note longue (idée, compte rendu, cours, recette).",
+    unlogged: ["contenu"],
     args: { titre: text("titre court"), contenu: text("le texte complet, en Markdown") },
     required: ["titre", "contenu"],
     async run(args) {
@@ -76,6 +77,7 @@ export const memoryTools: Tool[] = [
     name: "memoire_chercher",
     about:
       "Retrouve tout ce qui a été dit, même il y a des mois : souvenirs, notes, et toutes les conversations passées, mot pour mot, y compris le début de celle-ci. À utiliser dès qu'on évoque quelque chose que tu n'as pas sous les yeux, et avant de dire que tu ne t'en souviens pas.",
+    reads: true,
     args: {
       recherche: text("les mots qui ont pu être dits : noms propres, sujet, synonymes"),
       du: text("AAAA-MM-JJ, pour relire ce qui s'est dit ce jour-là"),

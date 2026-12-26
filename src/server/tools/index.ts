@@ -50,7 +50,7 @@ export async function runTool(name: string, args: Args, ctx: ToolContext): Promi
     console.error("tool", name, e);
     return no(`L'outil a échoué : ${e.message}`);
   });
-  writeDown(name, args, result, ctx.place);
+  writeDown(tool, args, result, ctx.place);
   // Said aloud or touched on the screen: either way, the question on display has its answer.
   const settled = result.ok && !result.effect && GUARDED.includes(name);
   return { ...result, ...(settled ? { effect: { do: "regle" as const } } : {}), timing: tool.timing };

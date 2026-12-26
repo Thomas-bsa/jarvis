@@ -106,6 +106,7 @@ export const worldTools: Tool[] = [
   {
     name: "ouvrir",
     about: "Prépare un bouton pour ouvrir une application : site, itinéraire, musique, vidéo, raccourci iPhone, brouillon de SMS, appel. La personne n'a plus qu'à le toucher.",
+    unlogged: ["texte"],
     args: {
       quoi: choice(PLACES, "type"),
       cible: text("adresse, lieu, titre, nom du raccourci, destinataire ou numéro"),

@@ -23,6 +23,7 @@ export const healthTools: Tool[] = [
   {
     name: "sante",
     about: "Lit ce que la montre ou le téléphone ont mesuré (sommeil, pas, cœur, sport, poids), le compare aux habitudes et l'affiche.",
+    reads: true,
     args: {
       quoi: choice(TOPICS, "tout par défaut"),
       du: text("AAAA-MM-JJ, aujourd'hui par défaut. Une nuit porte la date du matin"),

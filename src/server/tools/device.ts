@@ -78,6 +78,7 @@ export const deviceTools: Tool[] = [
   {
     name: "presse_papiers",
     about: "Copie un texte pour la personne, ou reçoit ce qu'elle a copié.",
+    unlogged: ["texte"],
     args: { action: choice(["copier", "recevoir"], "action"), texte: text("ce qu'il faut copier") },
     required: ["action"],
     async run(args) {

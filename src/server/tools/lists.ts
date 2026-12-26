@@ -60,6 +60,7 @@ export const listTools: Tool[] = [
   {
     name: "liste_consulter",
     about: "Lit une liste et l'affiche. Sans nom : tout ce qui reste à faire.",
+    reads: true,
     args: { liste: text("nom de la liste") },
     async run(args, { profile }) {
       const all = await db.all("item");

@@ -21,6 +21,7 @@ export const documentTools: Tool[] = [
   {
     name: "document",
     about: "Lit les documents confiés par la personne (contrat, cours, facture, tableau, rapport) : répond à une question, résume, compare, retrouve un passage.",
+    reads: true,
     args: { demande: text("la question complète, ou ce qu'il faut faire du document"), document: text("son nom ; vide pour chercher dans tous") },
     required: ["demande"],
     async run(args) {

@@ -34,6 +34,10 @@ export interface Tool {
   about: string;
   args?: Record<string, Schema>;
   required?: string[];
+  /** Answers with what it has read in the owner's things. The log says that it did, never what was there: what is erased must not live on in it. */
+  reads?: boolean;
+  /** Arguments that the log leaves out: the text of a message or of a note, an identifier. */
+  unlogged?: string[];
   /** Set when Delta keeps talking while the tool works: how the answer lands. */
   timing?: Timing;
   /** Cannot be undone: says what is about to happen, and waits for the owner's word. */
