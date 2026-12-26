@@ -55,7 +55,7 @@ export function Spares({ spares }: { spares: SpareState[] }) {
       )}
       <Add />
       <p className="mt-5 max-w-prose text-[0.9375rem] text-brume">
-        Ce que tu dis à Delta part alors chez ce service, avec ce qu&apos;il lui faut pour répondre : ton agenda, ta mémoire. La conversation en direct, elle, a toujours besoin de Gemini : sans lui, Delta répond phrase après phrase.
+        Ce que tu dis à Delta part alors chez ce service, avec ce qu&apos;il lui faut pour répondre : ton agenda, ton courrier, ta mémoire. La conversation en direct, elle, a toujours besoin de Gemini : sans lui, Delta répond phrase après phrase.
       </p>
     </Section>
   );

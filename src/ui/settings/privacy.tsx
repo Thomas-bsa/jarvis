@@ -10,7 +10,7 @@ import { Section } from "../page";
 
 export function Privacy({ profile, onChange }: { profile: Profile; onChange: (c: Partial<Profile>) => void }) {
   return (
-    <Section id="donnees" title="Données" note="Tout ce que Delta sait est dans ta base, et nulle part ailleurs.">
+    <Section id="donnees" title="Données" note="Tout ce que Delta sait est dans ta base. L'empreinte de ta voix et la clé du compagnon ne quittent pas cet appareil.">
       <div className="divide-y divide-trait border-y border-trait">
         <Switch label="Garder mes conversations" hint="Leur texte et un résumé, pour que Delta s'en souvienne. Le son n'est jamais enregistré." checked={profile.keepTalks} onChange={(keepTalks) => onChange({ keepTalks })} />
         <Switch label="Apprendre à me connaître" hint="Après une conversation, Delta retient les faits durables que tu as dits. Tu peux tout relire et corriger dans Mémoire." checked={profile.learn} onChange={(learn) => onChange({ learn })} />

@@ -14,12 +14,20 @@ const PARTS: [string, string][] = [
   ],
   [
     "Où vont ces données",
-    "Dans la base de données privée de cette personne. Elles servent à afficher sa journée et à répondre à ses questions. Pour formuler ses réponses, Delta transmet ce qui est utile à Gemini, le modèle de Google ; le partage des données de santé peut être coupé dans les réglages. Les messages de Gmail ne sont jamais copiés dans la base : ils sont lus au moment de la question.",
+    "Dans la base de données privée de cette personne. Elles servent à afficher sa journée et à répondre à ses questions. Pour formuler ses réponses, Delta transmet ce qui est utile à Gemini, le modèle de Google. Si cette personne a ajouté la clé d'une autre intelligence artificielle (Groq, OpenRouter, Mistral ou OpenAI), celle-ci reçoit la même chose quand elle répond à la place de Gemini. Le partage des données de santé peut être coupé dans les réglages. Les messages de Gmail ne sont jamais copiés dans la base : ils sont lus au moment de la question. Ce que Delta en dit fait partie de la conversation, gardée comme les autres.",
+  ],
+  [
+    "Si Telegram est relié",
+    "Les messages échangés avec Delta dans Telegram passent par Telegram. Le robot appartient à cette personne et ne répond qu'à elle.",
+  ],
+  [
+    "Ce qui reste sur l'appareil",
+    "L'empreinte de la voix, la reconnaissance des gestes et des objets, et la clé du compagnon de l'ordinateur ne quittent pas l'appareil. Le son des conversations n'est jamais enregistré.",
   ],
   ["Ce qui n'est jamais fait", "Aucune donnée n'est vendue, partagée avec d'autres personnes, ni utilisée pour la publicité."],
   [
     "Comment tout arrêter",
-    "Dans Delta, Réglages, Google : débrancher le compte, ou effacer les données de santé. L'accès peut aussi être retiré depuis myaccount.google.com/permissions. Tout effacer supprime le contenu entier de la base.",
+    "Dans Delta, Réglages, Google : débrancher le compte, ou effacer les données de santé. L'accès peut aussi être retiré depuis myaccount.google.com/permissions. Réglages, Données, « Tout effacer » supprime le contenu entier de la base et ce que l'appareil gardait.",
   ],
 ];
 
