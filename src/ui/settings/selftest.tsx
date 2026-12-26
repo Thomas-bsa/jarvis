@@ -18,6 +18,7 @@ const PARTS: [string, string][] = [
   ["agenda", "Google Agenda"],
   ["courrier", "Gmail"],
   ["sante", "Google Health"],
+  ["telegram", "Telegram"],
 ];
 
 interface Result {

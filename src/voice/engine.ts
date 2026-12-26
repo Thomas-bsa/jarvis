@@ -652,10 +652,12 @@ export class Engine {
     const mine = lines[at];
     // An old "yes" is not good for something new.
     const fresh = mine && Date.now() - Math.max(mine.start, this.lastHeard) < 3 * 60000;
+    const before = lines.findLast((l, i) => l.who === "delta" && (i < at || Boolean(interim)));
     return {
       dit: interim || (fresh ? mine.text.trim() : null),
-      tour: `${this.talk.id}:${mine?.id ?? 0}${interim ? "+" : ""}`,
-      avant: lines.findLast((l, i) => l.who === "delta" && (i < at || Boolean(interim)))?.text.trim() ?? null,
+      avant: before?.text.trim() ?? null,
+      // What was said in answer to another sentence belongs to another turn.
+      tour: `${this.talk.id}:${before?.id ?? 0}`,
     };
   }
 

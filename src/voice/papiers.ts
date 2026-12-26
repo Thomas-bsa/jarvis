@@ -1,5 +1,4 @@
-import { readOffice } from "@/core/office";
-import { readable } from "@/core/readable";
+import { isPdf, readWords } from "@/core/files";
 import type { Paper } from "@/core/types";
 import { toBase64 } from "./audio";
 import { post } from "./line";
@@ -89,44 +88,13 @@ async function picture(page: PdfPage): Promise<string> {
   return toBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
-/** Old files are not always in UTF-8. */
-function decode(bytes: ArrayBuffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
-const rtf = (s: string) =>
-  s
-    .replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|pict|\*)[\s\S]*?\}\s*(?:\}|(?=\{|\\))/g, "")
-    .replace(/\\'([0-9a-f]{2})/gi, (_, h: string) => new TextDecoder("windows-1252").decode(new Uint8Array([parseInt(h, 16)])))
-    .replace(/\\u(-?\d+)\??/g, (_, n: string) => String.fromCharCode((Number(n) + 65536) % 65536))
-    .replace(/\\(?:par|line|row)\b ?/g, "\n")
-    .replace(/\\(?:tab|cell)\b ?/g, " | ")
-    .replace(/\\[a-z]+-?\d* ?|[{}]/gi, "")
-    .trim();
-
 /** The words of a file, or a sentence that says why not. */
 export async function readFile(file: File, step: Step = () => {}): Promise<Read> {
   if (!file.size) throw new Error(`« ${file.name} » est vide.`);
   if (file.size > LARGEST) throw new Error(`« ${file.name} » est trop lourd (80 Mo au plus).`);
   const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-  const magic = String.fromCharCode(...head);
-  if (magic.startsWith("%PDF-") || /\.pdf$/i.test(file.name)) return readPdf(file, step);
-  if (magic.startsWith("PK")) {
-    const r = await readOffice(await file.arrayBuffer());
-    if (!r) throw new Error(`Je ne sais pas lire « ${file.name} ». Exporte-le en PDF.`);
-    return { name: file.name, kind: r.kind, pages: r.pages, text: r.text };
-  }
-  if (magic.startsWith("\xd0\xcf\x11\xe0")) throw new Error(`« ${file.name} » est dans un ancien format. Enregistre-le en PDF ou en ${/xls/i.test(file.name) ? ".xlsx" : /ppt/i.test(file.name) ? ".pptx" : ".docx"}.`);
-  const bytes = await file.arrayBuffer();
-  if (head.includes(0) && !/^text\//.test(file.type)) throw new Error(`Je ne sais pas lire « ${file.name} ».`);
-  const text = decode(bytes);
-  if (magic.startsWith("{\\rtf")) return { name: file.name, kind: "texte", pages: 0, text: rtf(text) };
-  if (/\.html?$/i.test(file.name) || /html/.test(file.type)) return { name: file.name, kind: "page", pages: 0, text: readable(text, 900_000).text };
-  return { name: file.name, kind: /\.[ct]sv$/i.test(file.name) ? "tableur" : "texte", pages: 0, text };
+  if (isPdf(head) || /\.pdf$/i.test(file.name)) return readPdf(file, step);
+  return { name: file.name, ...(await readWords(file.name, file.type, new Uint8Array(await file.arrayBuffer()))) };
 }
 
 export interface Kept {

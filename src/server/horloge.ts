@@ -132,7 +132,7 @@ export async function runAlone(p: Doc<"protocol">, profile: Profile): Promise<vo
     });
     if (!text) throw new Error("empty");
     const id = await db.add("brief", { protocol: p.id, title: p.name, text, at: new Date().toISOString(), heard: false });
-    await notify({ title: p.name, body: clip(text, 180), url: `/?message=${id}`, tag: `protocole-${p.id}` });
+    await notify({ title: p.name, body: clip(text, 180), full: text, url: `/?message=${id}`, tag: `protocole-${p.id}` });
   } catch (e) {
     console.error("protocole", p.name, e);
     await notify({ title: p.name, body: "C'est l'heure. Touche pour lancer le protocole avec Delta.", url: `/?protocole=${p.id}`, tag: `protocole-${p.id}` });

@@ -1,6 +1,7 @@
 import "server-only";
 import { scrub } from "@/core/secrets";
 import type { Effect, Line, NewPanel, Place, Profile } from "@/core/types";
+import { newId } from "./db";
 import { think, type Content, type Part } from "./gemini";
 import { context, persona } from "./persona";
 import { runTool, writtenTools } from "./tools";
@@ -41,7 +42,7 @@ export async function converse({ profile, lines, image = null, place, talk = nul
 
   const said = place === "seul" ? null : (lines.findLast((l) => l.who === "moi")?.text ?? null);
   const asked = lines.findLast((l) => l.who === "delta")?.text ?? null;
-  const turn = place === "seul" ? null : `${talk}:${lines.filter((l) => l.who === "moi").length}:${said?.length}`;
+  const turn = place === "seul" ? null : newId();
   const system = `${persona(profile, place === "telegram" ? "telegram" : "ecrit")}\n\n${await context(profile, { talk, sentence: said })}`;
   const reply: Reply = { text: "", panels: [], effects: [], changed: false };
   const deadline = Date.now() + timeout;

@@ -11,6 +11,7 @@ import { geminiKey } from "./gemini";
 import { healthBetween } from "./google/health";
 import { completeLink } from "./google/link";
 import { clockRunning } from "./readiness";
+import { completeTelegram } from "./telegram/link";
 import { urgentItems } from "./tools/lists";
 
 // What the console shows before a word is said.
@@ -76,6 +77,7 @@ export async function today(profile: Profile): Promise<Today> {
     const at = [`${day}T${p.time}`, `${tomorrow}T${p.time}`].find((t) => t > current && p.days.includes(weekday(dayOf(t))));
     return at && at < horizon ? [{ name: p.name, at }] : [];
   });
+  const telegram = completeTelegram(state.find((s) => s.id === "telegram"));
   const sun = sunTimes(day, profile.city.lat, profile.city.lon, tz);
   const last = [...brief].reverse().find((b) => !b.heard && Date.now() - Date.parse(b.at) < 18 * 3600 * 1000);
   const hour = Number(hourOf(current).slice(0, 2));
@@ -96,7 +98,7 @@ export async function today(profile: Profile): Promise<Today> {
     message: last ? { id: last.id, title: last.title, text: last.text, at: last.at } : null,
     suggestions: suggest(hour, day, protocol.map((p) => p.name), talk && Date.now() - Date.parse(talk.end) < 36 * 3600 * 1000 ? talk : null),
     // On a computer without Supabase, nothing can knock: do not nag about it.
-    ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && device.length > 0), google: !completeLink(state.find((s) => s.id === "google")).cut },
+    ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && (device.length > 0 || Boolean(telegram.chat && telegram.alerts))), google: !completeLink(state.find((s) => s.id === "google")).cut },
     health: healthInALine(measured, day),
     silent,
   };

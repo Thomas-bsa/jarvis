@@ -59,18 +59,19 @@ async function attempt(tool: Tool, args: Args, ctx: ToolContext): Promise<ToolRe
 }
 
 /** The owner ordered it, or said yes to the question that was asked about this very thing. */
-async function allowed(what: string, tool: Tool, { sure, said, asked }: ToolContext): Promise<boolean> {
+async function allowed(what: string, tool: Tool, { sure, said, asked, turn }: ToolContext): Promise<boolean> {
   if (sure || ordersRemoval(said)) return true;
   if (!agrees(said)) return false;
   const held = await waiting(tool.name);
-  if (held && likeness(held.what, what) > 0.6) return Boolean(await letGo(held.id));
+  // The words that came before the question do not answer it.
+  if (held && likeness(held.what, what) > 0.6) return !(turn && held.turn === turn) && Boolean(await letGo(held.id));
   return ordersRemoval(asked);
 }
 
 /** Not said in so many words: a page or a message that Delta has read may be behind this. */
 async function askFor(what: string, tool: Tool, args: Args, ctx: ToolContext): Promise<ToolResult> {
   if (ctx.place === "seul") return no(`Je ne le fais pas sans la personne : ${what}. Dis-lui de le demander elle-même.`);
-  const held = await hold({ tool: tool.name, args, what, said: ctx.said ?? "", place: ctx.place });
+  const held = await hold({ tool: tool.name, args, what, said: ctx.said ?? "", turn: ctx.turn ?? null, place: ctx.place });
   return {
     ...no(`Rien n'est fait encore. Demande : « Je vais ${what}, d'accord ? » Après un oui, recommence à l'identique ; la personne peut aussi toucher le bouton affiché.`),
     panel: { kind: "accord", title: "Avant de continuer", held, what, button: "Oui, fais-le" },

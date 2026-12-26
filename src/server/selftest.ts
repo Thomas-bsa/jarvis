@@ -7,7 +7,7 @@ import type { Profile } from "@/core/types";
 import { readMessage, say } from "@/voice/wire";
 import { databaseVariable, db } from "./db";
 import { GeminiError, gemini, think } from "./gemini";
-import { clockRunning } from "./readiness";
+import { clockRunning, reachable } from "./readiness";
 import { calendarList, isShown, readRange as readGoogle } from "./google/calendar";
 import { healthBetween, syncHealth } from "./google/health";
 import { GoogleError, getLink, has, type Wing } from "./google/link";
@@ -17,10 +17,11 @@ import { openTicket, rememberAttempts } from "./live";
 import { searchWeb } from "./sources/search";
 import { speak } from "./speech";
 import { digestPending, worthKeeping } from "./talks";
+import { TelegramError, telegramHealth } from "./telegram/link";
 
 // "Delta, are you all right?" Each part is tried for real, and says in plain words what is wrong.
 
-export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "web", "agenda", "courrier", "sante"] as const;
+export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "web", "agenda", "courrier", "sante", "telegram"] as const;
 export type Step = (typeof STEPS)[number];
 export interface Check {
   ok: boolean;
@@ -73,11 +74,18 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
         return await tryGoogle(step, profile);
       case "notifications": {
         const n = (await db.all("device")).length;
+        if (!n && (await reachable())) return { ok: true, say: "Sur Telegram seulement" };
         return { ok: n > 0, say: n ? `${n} appareil${n > 1 ? "s" : ""} averti${n > 1 ? "s" : ""}` : "Aucun appareil ne reçoit les notifications" };
+      }
+      case "telegram": {
+        const t = await telegramHealth();
+        if (!t) return { ok: true, say: "Pas relié. C'est facultatif : Réglages, Telegram" };
+        if (t.trouble) return { ok: false, say: t.trouble };
+        return t.paired ? { ok: true, say: `@${t.bot} répond en ${ms()}` } : { ok: false, say: `@${t.bot} est prêt, mais il ne te connaît pas encore : ouvre le lien des réglages` };
       }
     }
   } catch (e) {
-    if (e instanceof GoogleError) return { ok: false, say: e.message };
+    if (e instanceof GoogleError || e instanceof TelegramError) return { ok: false, say: e.message };
     return { ok: false, say: e instanceof GeminiError ? `${e.message}${e.detail && e.trouble !== "quota" ? ` (${e.detail.slice(0, 160)})` : ""}` : (e as Error).message };
   }
 }

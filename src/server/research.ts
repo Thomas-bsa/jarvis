@@ -114,5 +114,5 @@ async function write(q: Doc<"quest">, found: Doc<"quest">["found"], profile: Pro
   const summary = clip(unnumbered(rest.length ? said : body).replace(/[#*_|]/g, "").trim(), 600);
   const note = await db.add("note", { title: clip(`Recherche : ${q.question}`, 120), body: report });
   await db.patch("quest", q.id, { state: "fini", note, summary, beat: beat() });
-  await notify({ title: "Ta recherche est prête", body: clip(summary, 180), url: `/memoire?vue=notes&note=${note}`, tag: `recherche-${q.id}` });
+  await notify({ title: "Ta recherche est prête", body: clip(summary, 180), full: summary, url: `/memoire?vue=notes&note=${note}`, tag: `recherche-${q.id}` });
 }

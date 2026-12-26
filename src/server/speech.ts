@@ -1,4 +1,5 @@
 import "server-only";
+import { Mp3Encoder } from "@breezystack/lamejs";
 import type { Voice } from "@/core/types";
 import { DEFAULT_VOICE, VOICES, isClassic } from "@/core/voices";
 import { cached } from "./db";
@@ -60,6 +61,22 @@ function toWav(audio: Buffer, mime: string): Buffer {
   head.write("data", 36);
   head.writeUInt32LE(audio.length, 40);
   return Buffer.concat([head, audio]);
+}
+
+/** Lighter, for a messenger. */
+export function toMp3(wav: Buffer): { data: Buffer; seconds: number } {
+  const rate = wav.readUInt32LE(24);
+  const channels = wav.readUInt16LE(22);
+  let at = 12;
+  while (at + 8 <= wav.length && wav.toString("latin1", at, at + 4) !== "data") at += 8 + wav.readUInt32LE(at + 4) + (wav.readUInt32LE(at + 4) % 2);
+  const sound = wav.subarray(at + 8);
+  const samples = new Int16Array(Math.floor(sound.length / 2 / channels));
+  for (let i = 0; i < samples.length; i++) samples[i] = sound.readInt16LE(i * 2 * channels);
+  const encoder = new Mp3Encoder(1, rate, 64);
+  const out: Uint8Array[] = [];
+  for (let i = 0; i < samples.length; i += 1152) out.push(encoder.encodeBuffer(samples.subarray(i, i + 1152)));
+  out.push(encoder.flush());
+  return { data: Buffer.concat(out), seconds: Math.max(1, Math.round(samples.length / rate)) };
 }
 
 export const closestClassic = (v: Voice): Voice =>

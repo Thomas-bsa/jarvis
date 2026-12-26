@@ -6,7 +6,7 @@ import type { Profile } from "@/core/types";
 import { agendaBetween, remindersBetween, sayAgenda } from "./agenda";
 import { db } from "./db";
 import { healthForDelta } from "./google/health";
-import { completeLink, has, type GoogleLink } from "./google/link";
+import { WINGS, completeLink, has, type GoogleLink } from "./google/link";
 import { lastTalks, nameOf, related } from "./memory";
 import { describe } from "./papers";
 import { urgentItems } from "./tools/lists";
@@ -91,10 +91,11 @@ interface About {
 
 /** What is linked, so that Delta neither promises too much nor forgets what it can do. */
 function sayGoogle(link: GoogleLink): string {
-  if (link.cut) return "Google a retiré l'autorisation : son agenda et sa santé ne sont plus à jour. Dis-le une fois, et propose d'ouvrir les réglages pour relier le compte de nouveau.";
-  const [agenda, sante] = [has(link, "agenda"), has(link, "sante")];
-  const on = agenda && sante ? "Google Agenda et Google Health sont reliés." : agenda ? "Google Agenda est relié, pas Google Health." : sante ? "Google Health est relié, pas Google Agenda." : "Ni Google Agenda ni Google Health ne sont reliés.";
-  return `${on}${agenda ? " Ce que tu écris dans l'agenda arrive aussitôt sur son téléphone." : ""}${agenda && sante ? "" : " Si on te le demande, cela se fait dans les réglages, partie Google."}`;
+  if (link.cut) return "Google a retiré l'autorisation : son agenda, son courrier et sa santé ne sont plus à jour. Dis-le une fois, et propose d'ouvrir les réglages pour relier le compte de nouveau.";
+  const names = { agenda: "Google Agenda", courrier: "Gmail", sante: "Google Health" };
+  const on = WINGS.filter((w) => has(link, w)).map((w) => names[w]);
+  const off = WINGS.filter((w) => !has(link, w)).map((w) => names[w]);
+  return `Reliés : ${on.join(", ") || "rien"}.${has(link, "agenda") ? " Ce que tu écris dans l'agenda arrive aussitôt sur son téléphone." : ""}${off.length ? ` Pas reliés : ${off.join(", ")}. Si on te le demande, cela se fait dans les réglages, partie Google.` : ""}`;
 }
 
 /** Everything worth knowing before the first word. */

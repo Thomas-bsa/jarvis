@@ -6,6 +6,7 @@ import type { Ending } from "@/core/linking";
 import type { Profile } from "@/core/types";
 import { changeProfile } from "@/server/actions/settings";
 import type { GoogleState } from "@/server/google/state";
+import type { TelegramState } from "@/server/telegram/link";
 import { canListenForName } from "@/voice/eveil";
 import { engine, useEngine } from "../engine";
 import { Choice, Field, Switch } from "../kit";
@@ -18,6 +19,7 @@ import { Google } from "./google";
 import { Installation } from "./installation";
 import { Privacy } from "./privacy";
 import { SelfTest } from "./selftest";
+import { Telegram } from "./telegram";
 import { VoiceChoice } from "./voice-choice";
 
 export interface SettingsPageProps {
@@ -25,6 +27,7 @@ export interface SettingsPageProps {
   calendars: LinkedCalendar[];
   google: GoogleState;
   ending: Ending | null;
+  telegram: TelegramState;
   clock: ClockState;
   trial: boolean;
   devices: OpenDevice[];
@@ -38,6 +41,7 @@ const PLACES: [string, string][] = [
   ["conversation", "Conversation"],
   ["rappels", "Rappels"],
   ["google", "Google"],
+  ["telegram", "Telegram"],
   ["agendas", "Autres agendas"],
   ["donnees", "Données"],
   ["acces", "Accès"],
@@ -45,7 +49,7 @@ const PLACES: [string, string][] = [
 ];
 
 /** Every change is kept at once: there is no "save" button to forget. */
-export function SettingsPage({ profile, calendars, google, ending, clock, trial, devices, minCode }: SettingsPageProps) {
+export function SettingsPage({ profile, calendars, google, ending, telegram, clock, trial, devices, minCode }: SettingsPageProps) {
   const [p, show] = useOptimistic(profile, (x: Profile, c: Partial<Profile>) => ({ ...x, ...c }));
   const [, start] = useTransition();
   // Some parts only appear in the browser: a link to a part further down would otherwise miss it.
@@ -137,6 +141,7 @@ export function SettingsPage({ profile, calendars, google, ending, clock, trial,
 
           <Alerts clock={clock} trial={trial} warnBefore={p.warnBefore} onWarn={(warnBefore) => change({ warnBefore })} />
           <Google google={google} ending={ending} trial={trial} speaks={p.health} onSpeaks={(health) => change({ health })} />
+          <Telegram telegram={telegram} trial={trial} />
           <Calendars calendars={calendars} />
           <Privacy profile={p} onChange={change} />
           <Access devices={devices} minCode={minCode} />

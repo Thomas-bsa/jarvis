@@ -160,13 +160,13 @@ export async function thinkJson<T>(ask: Ask & { json: object }): Promise<T> {
 }
 
 /** What was said in a recording. */
-export async function transcribe(wav: string): Promise<string> {
+export async function transcribe(sound: string, mimeType = "audio/wav"): Promise<string> {
   const { text } = await think({
     strong: false,
     timeout: 25000,
     system:
       "Tu transcris de la parole, le plus souvent en français. Écris exactement ce qui est dit, avec la ponctuation, sans rien ajouter. S'il n'y a pas de parole, écris seulement [silence].",
-    contents: [{ role: "user", parts: [{ inlineData: { mimeType: "audio/wav", data: wav } }, { text: "Transcris." }] }],
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType: mimeType.split(";")[0], data: sound } }, { text: "Transcris." }] }],
   }).catch((e) => {
     if (e instanceof GeminiError && e.trouble === "refus") return { text: "" };
     throw e;

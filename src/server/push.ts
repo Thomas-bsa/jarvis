@@ -2,8 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import webpush from "web-push";
 import { db, type Kinds } from "./db";
+import { alertOwner } from "./telegram/link";
 
-// Notifications, on every device that asked for them.
+// Notifications, on every device that asked for them, and on Telegram when it is linked.
 
 type Subscription = Kinds["device"]["subscription"];
 
@@ -35,10 +36,13 @@ export interface Notice {
   url: string;
   /** A later notice with the same tag replaces this one. */
   tag: string;
+  /** Everything there is to say, where there is room for it. */
+  full?: string;
 }
 
 /** Returns how many devices were reached. */
-export async function notify(notice: Notice): Promise<number> {
+export async function notify({ full, ...notice }: Notice): Promise<number> {
+  const elsewhere = alertOwner({ ...notice, body: full ?? notice.body }).catch(() => false);
   const [devices, vapid] = await Promise.all([db.all("device"), keys()]);
   const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "localhost";
   const sent = await Promise.all(
@@ -60,5 +64,5 @@ export async function notify(notice: Notice): Promise<number> {
       }
     })
   );
-  return sent.filter(Boolean).length;
+  return sent.filter(Boolean).length + Number(await elsewhere);
 }
