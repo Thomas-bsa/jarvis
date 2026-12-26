@@ -39,7 +39,7 @@ export function Shell({ profile, health, children }: { profile: Profile; health:
       <Rail path={path} places={health ? [PLACES[0], HEALTH, ...PLACES.slice(1)] : PLACES} />
       {children}
       <Notice />
-      <Timers />
+      <Running />
       <DropZone />
       <Eye home={home} />
       {!home && <Capsule tone={profile.tone} awake={awake} />}
@@ -178,8 +178,10 @@ function left(t: Timer, now: number): string {
   return h ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`;
 }
 
-function Timers() {
+/** What goes on by itself: timers, and long searches. */
+function Running() {
   const timers = useEngine((s) => s.timers);
+  const works = useEngine((s) => s.works);
   const [now, setNow] = useState(0);
   const any = timers.length > 0;
   useEffect(() => {
@@ -192,10 +194,19 @@ function Timers() {
       clearInterval(timer);
     };
   }, [any]);
-  if (!any || !now) return null;
+  if (!(any && now) && !works.length) return null;
   return (
     <ul className="pointer-events-none fixed inset-x-0 top-[calc(.625rem+env(safe-area-inset-top))] z-30 flex flex-col items-center gap-1.5 lg:pl-20">
+      {works.map((w) => (
+        <li key={w.id} role="status" className="pointer-events-auto flex h-10 max-w-[calc(100vw-1.5rem)] animate-monter items-center gap-2 rounded-full border border-trait-fort bg-nuit-2/95 pr-1 pl-3 text-sm">
+          <Icon name="chercher" className="size-4 shrink-0 animate-pouls text-glace" />
+          <span className="max-w-48 truncate">{w.title}</span>
+          {w.step && <span className="shrink-0 text-brume">{w.step}</span>}
+          <IconButton icon="fermer" label={`Ne plus suivre la recherche ${w.title}`} onClick={() => engine.dropWork(w.id)} className="!size-8" />
+        </li>
+      ))}
       {timers.map((t) => {
+        if (!now) return null;
         const share = t.over ? 1 : 1 - Math.max(0, t.end - now) / (t.total * 1000);
         return (
           <li key={t.id} className={`pointer-events-auto flex h-10 animate-monter items-center gap-2 rounded-full border bg-nuit-2/95 pr-1 pl-3 text-sm ${t.over ? "border-ambre text-ambre" : "border-trait-fort"}`}>

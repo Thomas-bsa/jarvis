@@ -8,6 +8,7 @@ import { db } from "../db";
 import { unlink } from "../google/link";
 import { removeClock } from "../horloge";
 import { getProfile, saveProfile } from "../profile";
+import { unplug } from "../telegram/link";
 import { act, need, type Outcome } from "./common";
 
 export async function changeProfile(change: Partial<Profile>): Promise<Outcome> {
@@ -32,6 +33,7 @@ export async function eraseEverything(code: string): Promise<Outcome> {
     need(await rightCode(String(code)), "Ce n'est pas le bon code.");
     await removeClock().catch(() => {});
     await unlink().catch(() => {});
+    await unplug().catch(() => {});
     await db.erase();
     await signOut();
   });

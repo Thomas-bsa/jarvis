@@ -73,9 +73,11 @@ export function toMp3(wav: Buffer): { data: Buffer; seconds: number } {
   const samples = new Int16Array(Math.floor(sound.length / 2 / channels));
   for (let i = 0; i < samples.length; i++) samples[i] = sound.readInt16LE(i * 2 * channels);
   const encoder = new Mp3Encoder(1, rate, 64);
-  const out: Uint8Array[] = [];
-  for (let i = 0; i < samples.length; i += 1152) out.push(encoder.encodeBuffer(samples.subarray(i, i + 1152)));
-  out.push(encoder.flush());
+  const out: Buffer[] = [];
+  // The encoder lends its own memory, as signed numbers: copy what it gives.
+  const keep = (x: Uint8Array) => out.push(Buffer.from(new Uint8Array(x.buffer, x.byteOffset, x.byteLength)));
+  for (let i = 0; i < samples.length; i += 1152) keep(encoder.encodeBuffer(samples.subarray(i, i + 1152)));
+  keep(encoder.flush());
   return { data: Buffer.concat(out), seconds: Math.max(1, Math.round(samples.length / rate)) };
 }
 

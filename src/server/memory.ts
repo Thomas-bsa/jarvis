@@ -1,5 +1,6 @@
 import "server-only";
 import { passages, retell, stems } from "@/core/recall";
+import { scrub } from "@/core/secrets";
 import { clip, likeness } from "@/core/text";
 import { ago, clock, dayOf, hourOf, nearDay, now, toLocal } from "@/core/time";
 import type { Day, Line, Profile } from "@/core/types";
@@ -123,6 +124,12 @@ async function guess(wanted: string, p: Profile): Promise<Heard[]> {
 
 /** Searches everything: facts, notes, and every conversation ever kept. */
 export async function searchMemory(quest: Quest, p: Profile): Promise<string | null> {
+  const found = await look(quest, p);
+  // A password written by hand in a note stays in that note.
+  return found && scrub(found);
+}
+
+async function look(quest: Quest, p: Profile): Promise<string | null> {
   const { wanted, talk: going } = quest;
   const keys = stems(wanted);
   const from = quest.from ?? quest.to ?? null;
