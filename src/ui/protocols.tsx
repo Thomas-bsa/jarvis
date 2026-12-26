@@ -8,12 +8,40 @@ import type { Connection, Local, Protocol } from "@/core/types";
 import {
   deleteConnection, deleteProtocol, deleteWatch, lookNow, saveConnection, saveProtocol, saveWatch, switchProtocol, switchWatch, tryConnection, type WatchDraft,
 } from "@/server/actions/automation";
+import { ProtocolDoor, SiriDoor } from "./doors";
 import { engine } from "./engine";
 import { Icon } from "./icons";
 import { Button, Choice, Field, IconButton, Problem, Remove, Sheet, Switch, useAct } from "./kit";
 import { Nothing, Page, Section } from "./page";
 
 type KnownProtocol = Protocol & { id: string; next: Local | null };
+/** Moments of a day that deserve their own protocol. */
+const MOMENTS: { label: string; fill: Partial<Protocol> }[] = [
+  {
+    label: "Je pars",
+    fill: { name: "Départ", phrase: "je pars", instruction: "Dis-moi le temps qu'il fera d'ici ce soir et s'il me faut un parapluie ou un manteau. Donne mon prochain rendez-vous, avec son lieu et l'heure à laquelle partir. Rappelle-moi ce que je ne dois pas oublier, d'après mes listes et mes rappels." },
+  },
+  {
+    label: "Je rentre",
+    fill: { name: "Retour", phrase: "je rentre", instruction: "Accueille-moi en une phrase. Dis ce qui reste à faire ce soir, les messages importants que je n'ai pas lus s'il y en a, et ce qui commence demain matin. S'il existe une connexion pour les lumières, allume-les." },
+  },
+  {
+    label: "Au travail",
+    fill: { name: "Travail", phrase: "je suis au travail", instruction: "Donne mes rendez-vous du jour, puis les trois choses les plus pressées de mes listes. Demande par laquelle je commence, et lance un minuteur de vingt-cinq minutes quand je réponds." },
+  },
+  {
+    label: "En voiture",
+    fill: { name: "Voiture", phrase: "je suis en voiture", instruction: "Je conduis : phrases très courtes, rien à regarder. Dis où est mon prochain rendez-vous et à quelle heure, puis prépare l'itinéraire. Ensuite, note ce que je te dicte sans me faire répéter." },
+  },
+  {
+    label: "Au lit",
+    fill: { name: "Nuit", phrase: "je vais dormir", instruction: "Dis à quelle heure commence demain et ce qui m'attend, en deux phrases. Demande si j'ai quelque chose en tête à noter, et range-le. S'il existe une connexion pour les lumières, éteins-les. Puis souhaite-moi bonne nuit et termine." },
+  },
+  {
+    label: "Sport",
+    fill: { name: "Sport", phrase: "je vais courir", instruction: "Dis le temps qu'il fait dehors et s'il vaut mieux attendre. Donne ma dernière séance et mes pas du jour si tu les connais. Encourage-moi en une phrase." },
+  },
+];
 type KnownConnection = Connection & { id: string };
 interface KnownWatch {
   id: string;
@@ -36,9 +64,12 @@ export interface ProtocolsPageProps {
   protocols: KnownProtocol[];
   watches: KnownWatch[];
   connections: KnownConnection[];
+  /** Public address of Delta, and the one where Siri may talk to it. */
+  site: string;
+  talkDoor: string | null;
 }
 
-export function ProtocolsPage({ now, clock: ticking, protocols, watches, connections }: ProtocolsPageProps) {
+export function ProtocolsPage({ now, clock: ticking, protocols, watches, connections, site, talkDoor }: ProtocolsPageProps) {
   const [protocol, setProtocol] = useState<KnownProtocol | "new" | null>(null);
   const [connection, setConnection] = useState<KnownConnection | "new" | null>(null);
   const [watch, setWatch] = useState<KnownWatch | "new" | null>(null);
@@ -46,7 +77,7 @@ export function ProtocolsPage({ now, clock: ticking, protocols, watches, connect
   return (
     <Page
       title="Protocoles"
-      note="Des suites d'actions que Delta exécute quand tu le demandes, ou à une heure fixe."
+      note="Des suites d'actions que Delta exécute quand tu le demandes, quand tu dis une phrase, à une heure fixe, ou quand ton téléphone le décide."
       action={
         <Button tone="plein" icon="plus" onClick={() => setProtocol("new")} className="max-sm:!px-3" aria-label="Nouveau protocole">
           <span className="max-sm:hidden">Protocole</span>
@@ -92,6 +123,10 @@ export function ProtocolsPage({ now, clock: ticking, protocols, watches, connect
         )}
       </Section>
 
+      <Section id="siri" className="mt-14" title="Parler à Delta sans ouvrir l'application" note="Avec Siri, le bouton Action de l'iPhone ou un raccourci Android : tu dictes une phrase, et Delta répond de sa voix. Une page web ne peut pas écouter en permanence ; ton téléphone, si.">
+        <SiriDoor door={talkDoor} site={site} />
+      </Section>
+
       <Section
         className="mt-14"
         title="Connexions"
@@ -121,7 +156,7 @@ export function ProtocolsPage({ now, clock: ticking, protocols, watches, connect
 
       {protocol && (
         <Sheet title={protocol === "new" ? "Nouveau protocole" : `Protocole ${protocol.name}`} onClose={() => setProtocol(null)}>
-          <ProtocolForm p={protocol === "new" ? null : protocol} onDone={() => setProtocol(null)} />
+          <ProtocolForm p={protocol === "new" ? null : (protocols.find((x) => x.id === protocol.id) ?? protocol)} site={site} onDone={() => setProtocol(null)} />
         </Sheet>
       )}
       {watch && (
@@ -169,9 +204,15 @@ function Row({ p, now, onEdit }: { p: KnownProtocol; now: Local; onEdit: () => v
               À {clock(p.time)}, {daysWords(p.days)}
               {next}
             </span>
+          ) : p.phrase ? (
+            <>
+              Quand tu dis <span className="text-encre">« {p.phrase} »</span>
+            </>
           ) : (
             "À la demande"
           )}
+          {p.time && p.phrase && <span>, ou quand tu dis « {p.phrase} »</span>}
+          {p.door && <span>. Joignable de l&apos;extérieur</span>}
         </p>
         {error && <p className="text-sm text-braise">{error}</p>}
       </div>
@@ -194,8 +235,10 @@ function Row({ p, now, onEdit }: { p: KnownProtocol; now: Local; onEdit: () => v
 const DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const FULL = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
-function ProtocolForm({ p, onDone }: { p: KnownProtocol | null; onDone: () => void }) {
-  const [x, setX] = useState<Protocol>(() => (p ? { name: p.name, instruction: p.instruction, time: p.time, days: p.days, active: p.active } : { name: "", instruction: "", time: null, days: [1, 2, 3, 4, 5], active: true }));
+function ProtocolForm({ p, site, onDone }: { p: KnownProtocol | null; site: string; onDone: () => void }) {
+  const [x, setX] = useState<Protocol>(() =>
+    p ? { name: p.name, phrase: p.phrase ?? "", instruction: p.instruction, time: p.time, days: p.days, active: p.active } : { name: "", phrase: "", instruction: "", time: null, days: [1, 2, 3, 4, 5], active: true }
+  );
   const { run, busy, error } = useAct();
   const toggle = (d: number) => setX({ ...x, days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d] });
   return (
@@ -206,9 +249,26 @@ function ProtocolForm({ p, onDone }: { p: KnownProtocol | null; onDone: () => vo
         run(() => saveProtocol(p?.id ?? null, x), onDone);
       }}
     >
-      <Field label="Nom" hint="Celui que tu diras : « Lance le protocole Départ ».">
-        <input value={x.name} onChange={(e) => setX({ ...x, name: e.target.value })} required maxLength={60} autoFocus={!p} className="champ" />
-      </Field>
+      {!p && (
+        <div>
+          <p className="mb-1.5 text-sm text-brume">Partir d&apos;un moment de la journée</p>
+          <div className="flex flex-wrap gap-1.5">
+            {MOMENTS.map((m) => (
+              <Button key={m.label} onClick={() => setX({ ...x, ...m.fill })}>
+                {m.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nom">
+          <input value={x.name} onChange={(e) => setX({ ...x, name: e.target.value })} required maxLength={60} autoFocus={!p} placeholder="Départ" className="champ" />
+        </Field>
+        <Field label="Quand je dis (facultatif)">
+          <input value={x.phrase ?? ""} onChange={(e) => setX({ ...x, phrase: e.target.value })} maxLength={80} placeholder="je pars" className="champ" />
+        </Field>
+      </div>
       <Field label="Ce que Delta doit faire" hint="Écris comme tu le dirais. Delta peut consulter ta journée, la météo, les nouvelles, tes listes, lancer un minuteur ou une connexion.">
         <textarea value={x.instruction} onChange={(e) => setX({ ...x, instruction: e.target.value })} required rows={5} maxLength={2000} placeholder="Dis-moi la météo, ce que j'ai aujourd'hui, et ce que je ne dois pas oublier d'emporter." className="champ" />
       </Field>
@@ -243,6 +303,7 @@ function ProtocolForm({ p, onDone }: { p: KnownProtocol | null; onDone: () => vo
         </Button>
         {p && <Remove label="Supprimer" busy={busy} onConfirm={() => run(() => deleteProtocol(p.id), onDone)} />}
       </div>
+      {p && <ProtocolDoor id={p.id} name={p.name} door={p.door ?? null} site={site} />}
     </form>
   );
 }

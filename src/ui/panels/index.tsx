@@ -8,7 +8,7 @@ import { changeItem } from "@/server/actions/agenda";
 import { saveNote } from "@/server/actions/memory";
 import { engine } from "../engine";
 import { Icon, SkyIcon } from "../icons";
-import { IconButton, useAct } from "../kit";
+import { Button, IconButton, useAct } from "../kit";
 import { Approval, Copyable, Draft, Mail, Mails, Paste, Web } from "./answers";
 
 // What Delta puts in front of you while it speaks.
@@ -104,6 +104,22 @@ function Content({ panel, today }: { panel: Panel; today: string }) {
       return <Copyable panel={panel} />;
     case "coller":
       return <Paste />;
+    case "geste":
+      return (
+        <div>
+          <p className="text-[0.9375rem] text-brume">{panel.why}</p>
+          <Button
+            tone="plein"
+            className="mt-3"
+            onClick={() => {
+              engine.effect(panel.effect, true);
+              engine.dismiss(panel.id);
+            }}
+          >
+            {panel.label}
+          </Button>
+        </div>
+      );
     case "photo":
       // eslint-disable-next-line @next/next/no-img-element -- a picture held in memory
       return <img src={panel.src} alt="La photo montrée à Delta" className="max-h-80 w-full rounded-lg object-contain" />;

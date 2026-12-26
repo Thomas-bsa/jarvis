@@ -1,4 +1,4 @@
-import type { Line } from "@/core/types";
+import type { DeviceState, Line } from "@/core/types";
 
 // A line is a way of talking with Delta. There are two: the direct one (live voice)
 // and the relay (one exchange at a time), used when the direct one is unavailable.
@@ -56,6 +56,7 @@ export interface TalkLine {
 export interface LineContext {
   /** Name of the conversation, for the server. */
   talk: string;
+  device(): Promise<DeviceState>;
   /** The conversation so far, to resume it after a cut. */
   lines(): Line[];
   /** What Delta is looking at, in good quality. */

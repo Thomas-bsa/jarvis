@@ -34,6 +34,7 @@ const WORDS: Record<string, [doing: string, did: string]> = {
   protocole_creer: ["J'enregistre le protocole", "Protocole enregistré"],
   connexion_activer: ["J'active la connexion", "Connexion activée"],
   appareil: ["Je règle l'appareil", "Appareil"],
+  presse_papiers: ["Je prépare le texte", "Presse-papiers"],
   ordinateur: ["Je m'occupe de l'ordinateur", "Ordinateur"],
   minuteur_lancer: ["Je lance le minuteur", "Minuteur lancé"],
   minuteur_arreter: ["J'arrête le minuteur", "Minuteur arrêté"],

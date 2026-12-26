@@ -1,11 +1,10 @@
 import "server-only";
 import { speakable } from "@/core/text";
 import { dayOf, now } from "@/core/time";
-import { scrub } from "@/core/secrets";
 import { tell } from "@/core/telegram";
 import { isPdf, readWords } from "@/core/files";
-import type { Line, Paper, Profile } from "@/core/types";
-import { db, newId } from "../db";
+import type { Paper, Profile } from "@/core/types";
+import { db } from "../db";
 import { GeminiError, transcribe } from "../gemini";
 import { letGo } from "../held";
 import { planNext } from "../horloge";
@@ -14,7 +13,7 @@ import { addPaper, readScan } from "../papers";
 import { getProfile } from "../profile";
 import { converse, type Reply } from "../relay";
 import { speak, toMp3 } from "../speech";
-import { saveTalk, worthKeeping } from "../talks";
+import { forgetThread, keepThread, openThread, type Thread } from "../thread";
 import { runTool } from "../tools";
 import { TelegramError, changeTelegram, fetchFile, getTelegram, telegram, write, type TelegramLink } from "./link";
 
@@ -85,26 +84,10 @@ async function meet(m: Message, link: TelegramLink): Promise<void> {
 
 // ---------- The conversation ----------
 
-const PAUSE = 3 * 3600 * 1000;
-
-interface Thread {
-  id: string;
-  start: string;
-  lines: Line[];
-}
-
-/** The last few hours belong together; after that, it is another conversation. */
-async function thread(): Promise<Thread> {
-  const kept = await db.get("cache", "telegram-fil");
-  if (kept && kept.until > Date.now()) return kept.value as Thread;
-  return { id: newId(), start: new Date().toISOString(), lines: [] };
-}
-
-async function keep(t: Thread, profile: Profile): Promise<void> {
-  const lines = t.lines.slice(-60).map((l) => ({ ...l, text: scrub(l.text) }));
-  await db.put("cache", "telegram-fil", { until: Date.now() + PAUSE, value: { ...t, lines } });
-  if (worthKeeping(profile)) await saveTalk({ id: t.id, debut: t.start, lignes: t.lines }).catch((e) => console.error("telegram talk", e));
-}
+const THREAD = "telegram-fil";
+/** The last few hours belong together. */
+const thread = () => openThread(THREAD);
+const keep = (t: Thread, profile: Profile) => keepThread(THREAD, t, profile, 180);
 
 const LOOK = "Regarde cette photo : dis ce que c'est, et ce qu'il faut en retenir.";
 
@@ -161,7 +144,7 @@ async function answer(m: Message, link: TelegramLink): Promise<void> {
     return write(chat, on ? "Tes rappels arriveront ici aussi." : "Plus de rappels ici. Réponds /alertes pour les retrouver.");
   }
   if (command === "nouveau") {
-    await db.remove("cache", "telegram-fil");
+    await forgetThread(THREAD);
     return write(chat, "Je t'écoute.");
   }
 

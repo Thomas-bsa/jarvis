@@ -13,6 +13,8 @@ export class AudioDesk {
   private ctx: AudioContext | null = null;
   private voice: GainNode | null = null;
   private meter: AnalyserNode | null = null;
+  private master: GainNode | null = null;
+  private loudness = 1;
   private spectrum = new Uint8Array(0);
   private queue = new Set<AudioBufferSourceNode>();
   private end = 0;
@@ -30,7 +32,8 @@ export class AudioDesk {
       this.meter = this.ctx.createAnalyser();
       this.meter.fftSize = 512;
       this.meter.smoothingTimeConstant = 0.72;
-      this.meter.connect(this.ctx.destination);
+      this.master = new GainNode(this.ctx, { gain: this.loudness });
+      this.meter.connect(this.master).connect(this.ctx.destination);
       this.spectrum = new Uint8Array(this.meter.frequencyBinCount);
       this.voice = null;
     }
@@ -46,6 +49,12 @@ export class AudioDesk {
 
   get awake() {
     return this.ctx?.state === "running";
+  }
+
+  /** 0 to 1, as the ear counts: half the number sounds half as loud. */
+  setVolume(v: number) {
+    this.loudness = v ** 1.7;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.loudness, this.ctx.currentTime, 0.04);
   }
 
   // ---------- Mouth ----------
@@ -178,7 +187,8 @@ export class AudioDesk {
       const envelope = new GainNode(ctx, { gain: 0 });
       envelope.gain.linearRampToValueAtTime(loud, t + 0.015);
       envelope.gain.exponentialRampToValueAtTime(0.0001, t + length);
-      envelope.connect(ctx.destination);
+      // An alarm is not something one turns down by mistake.
+      envelope.connect(kind === "alarme" ? ctx.destination : this.master!);
       for (const [ratio, mix] of [[1, 1], [2.01, 0.25]]) {
         const tone = new OscillatorNode(ctx, { frequency: frequency * ratio });
         const amount = new GainNode(ctx, { gain: mix });

@@ -1,6 +1,6 @@
 import "server-only";
 import { scrub } from "@/core/secrets";
-import type { Effect, Line, NewPanel, Place, Profile } from "@/core/types";
+import type { DeviceState, Effect, Line, NewPanel, Place, Profile } from "@/core/types";
 import { newId } from "./db";
 import { think, type Content, type Part } from "./gemini";
 import { context, persona } from "./persona";
@@ -24,10 +24,11 @@ interface Request {
   place: Exclude<Place, "voix">;
   /** The conversation these lines belong to. */
   talk?: string | null;
+  device?: DeviceState | null;
   timeout?: number;
 }
 
-export async function converse({ profile, lines, image = null, place, talk = null, timeout = 50000 }: Request): Promise<Reply> {
+export async function converse({ profile, lines, image = null, place, talk = null, device = null, timeout = 50000 }: Request): Promise<Reply> {
   const contents: Content[] = [];
   for (const l of lines.slice(-24)) {
     const role = l.who === "moi" ? "user" : "model";
@@ -43,7 +44,7 @@ export async function converse({ profile, lines, image = null, place, talk = nul
   const said = place === "seul" ? null : (lines.findLast((l) => l.who === "moi")?.text ?? null);
   const asked = lines.findLast((l) => l.who === "delta")?.text ?? null;
   const turn = place === "seul" ? null : newId();
-  const system = `${persona(profile, place === "telegram" ? "telegram" : "ecrit")}\n\n${await context(profile, { talk, sentence: said })}`;
+  const system = `${persona(profile, place === "telegram" || place === "raccourci" ? place : "ecrit")}\n\n${await context(profile, { talk, sentence: said })}`;
   const reply: Reply = { text: "", panels: [], effects: [], changed: false };
   const deadline = Date.now() + timeout;
 
@@ -61,7 +62,7 @@ export async function converse({ profile, lines, image = null, place, talk = nul
     contents.push(answer.content);
     const parts: Part[] = await Promise.all(
       answer.calls.map(async (call) => {
-        const r = await runTool(call.name, call.args ?? {}, { profile, image, talk, said, asked, turn, place });
+        const r = await runTool(call.name, call.args ?? {}, { profile, image, talk, said, asked, turn, device, place });
         if (r.panel) reply.panels.push(r.panel);
         if (r.effect) reply.effects.push(r.effect);
         reply.changed ||= Boolean(r.changed);

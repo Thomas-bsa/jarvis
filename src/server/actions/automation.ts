@@ -11,6 +11,7 @@ import { calendarUrl, tryCalendar } from "../sources/ics";
 import { webAddress } from "../sources/page";
 import { trigger } from "../tools/protocols";
 import { MOST, lookAt, rhythmOf } from "../watches";
+import { freshDoor, setTalkDoor } from "../doors";
 import { act, block, line, need, type Outcome } from "./common";
 
 export async function saveProtocol(id: string | null, p: Protocol): Promise<Outcome> {
@@ -18,6 +19,7 @@ export async function saveProtocol(id: string | null, p: Protocol): Promise<Outc
     async () => {
       const protocol = {
         name: need(line(p.name, 60), "Donne un nom à ce protocole."),
+        phrase: line(p.phrase, 80).replace(/^[«"“\s]+|[»"”\s.!]+$/g, ""),
         instruction: need(block(p.instruction, 2000), "Dis à Delta ce qu'il faut faire."),
         time: parseHour(p.time),
         days: [...new Set(p.days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))].sort(),
@@ -34,6 +36,16 @@ export async function saveProtocol(id: string | null, p: Protocol): Promise<Outc
 
 export async function switchProtocol(id: string, active: boolean): Promise<Outcome> {
   return act(async () => void (await db.patch("protocol", id, { active: Boolean(active) })), { plan: true });
+}
+
+/** The address that starts a protocol from outside. Asking again makes a new one, and the old one dies. */
+export async function openProtocolDoor(id: string, open: boolean): Promise<Outcome> {
+  return act(async () => void need(await db.patch("protocol", id, { door: open ? freshDoor() : null }), "Ce protocole n'existe plus."));
+}
+
+/** The address where Siri talks to Delta. */
+export async function openTalkDoor(open: boolean): Promise<Outcome> {
+  return act(() => setTalkDoor(Boolean(open)));
 }
 
 export async function deleteProtocol(id: string): Promise<Outcome> {

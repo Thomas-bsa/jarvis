@@ -47,15 +47,16 @@ function attempt(model: string, { system, profile }: Session, { full = false, cl
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: {
-          // Without a language, voices speak French with an American accent.
-          ...(full ? { languageCode: "fr-FR" } : {}),
+          // Without a language, voices speak French with an American accent. But a fixed one
+          // would spoil the others.
+          ...(full && profile.tongue === "fr" ? { languageCode: "fr-FR" } : {}),
           voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.id } },
         },
         ...(full ? { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" } : {}),
       },
       systemInstruction: { parts: [{ text: system }] },
       tools: [{ functionDeclarations: liveTools(full) }],
-      inputAudioTranscription: full ? { languageCodes: ["fr-FR"], customVocabulary: ["Delta"] } : {},
+      inputAudioTranscription: full ? { ...(profile.tongue === "fr" ? { languageCodes: ["fr-FR"] } : {}), customVocabulary: ["Delta"] } : {},
       outputAudioTranscription: {},
       // Old parts of a long talk fade out: no time limit, and the free quota lasts. What fades
       // here is written down as it goes, and found again with memoire_chercher.

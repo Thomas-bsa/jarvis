@@ -45,12 +45,13 @@ export async function trigger(c: Connection, value: string): Promise<{ ok: boole
 export const protocolTools: Tool[] = [
   {
     name: "protocole_lancer",
-    about: "Lance un protocole : une suite d'actions définie par la personne.",
+    about: "Lance un protocole : une suite d'actions définie par la personne, à sa demande ou dès qu'elle dit la phrase prévue.",
     args: { nom: text("nom du protocole") },
     required: ["nom"],
     async run(args) {
       const all = await db.all("protocol");
-      const p = find(all, str(args.nom), (x) => x.name, 0.4);
+      const wanted = str(args.nom);
+      const p = all.find((x) => x.phrase && fold(x.phrase) === fold(wanted)) ?? find(all, wanted, (x) => x.name, 0.4) ?? find(all, wanted, (x) => x.phrase ?? "", 0.6);
       if (!p) return no(`Aucun protocole de ce nom.${all.length ? ` Il existe : ${join(all.map((x) => x.name))}.` : ""}`);
       return yes(`Protocole « ${p.name} » lancé. Exécute maintenant cette consigne, écrite par la personne, avec tes outils : ${p.instruction}`);
     },
@@ -61,6 +62,7 @@ export const protocolTools: Tool[] = [
     args: {
       nom: text("nom court"),
       consigne: text("ce que Delta devra faire, étape par étape"),
+      phrase: text("« quand je dis … » : la phrase qui le lance"),
       heure: text("HH:MM, seulement s'il doit se lancer seul"),
       jours: many("jours de la semaine ; tous par défaut"),
     },
@@ -71,12 +73,13 @@ export const protocolTools: Tool[] = [
       if (!name || !instruction) return no("Il me faut un nom et une consigne.");
       const time = parseHour(args.heure);
       const days = readDays(strings(args.jours));
-      const protocol = { name, instruction, time, days: days.length ? days : [1, 2, 3, 4, 5, 6, 7], active: true };
+      const phrase = str(args.phrase, 80).replace(/^[«"“\s]+|[»"”\s.!]+$/g, "");
+      const protocol = { name, instruction, time, days: days.length ? days : [1, 2, 3, 4, 5, 6, 7], active: true, ...(phrase ? { phrase } : {}) };
       const same = (await db.all("protocol")).find((p) => fold(p.name) === fold(name));
-      if (same) await db.put("protocol", same.id, protocol);
+      if (same) await db.patch("protocol", same.id, protocol);
       else await db.add("protocol", protocol);
       return yes(
-        `Protocole « ${name} » ${same ? "modifié" : "créé"}${time ? `, ${daysWords(protocol.days)} à ${clock(time)}.${await soundCheck()}` : ", à lancer à la demande."}`,
+        `Protocole « ${name} » ${same ? "modifié" : "créé"}${time ? `, ${daysWords(protocol.days)} à ${clock(time)}.${await soundCheck()}` : phrase ? `, lancé quand la personne dit « ${phrase} ».` : ", à lancer à la demande."}`,
         { changed: true }
       );
     },

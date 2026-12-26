@@ -160,7 +160,7 @@ export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; a
 
   const send = () => {
     if (!text.trim()) return;
-    engine.say(text);
+    engine.write(text);
     setText("");
     if (area.current) area.current.style.height = "";
     onSend?.();

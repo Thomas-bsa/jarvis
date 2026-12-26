@@ -1,5 +1,6 @@
 import "server-only";
-import type { Place, Profile, Timing, ToolResult } from "@/core/types";
+import { fold } from "@/core/text";
+import type { DeviceState, Place, Profile, Timing, ToolResult } from "@/core/types";
 
 // How a capability is described to Gemini, and how its arguments are read back.
 // Models make small mistakes (a number as text, a single item instead of a list…):
@@ -12,6 +13,8 @@ export interface ToolContext {
   profile: Profile;
   /** The last thing Delta saw, as a base64 JPEG. */
   image: string | null;
+  /** What the device says of itself, when Delta is on a screen. */
+  device?: DeviceState | null;
   /** The conversation going on. */
   talk?: string | null;
   /** The owner's own last words, as the device heard them. The model cannot write here. */
@@ -48,6 +51,8 @@ export const str = (v: unknown, max = 400): string => (typeof v === "string" || 
 export const strings = (v: unknown): string[] =>
   (Array.isArray(v) ? v : typeof v === "string" ? v.split(/\s*[;\n]\s*/) : []).map((x) => str(x)).filter(Boolean).slice(0, 50);
 export const bool = (v: unknown): boolean => v === true || v === "true" || v === "oui";
+/** "non", "éteindre", "0"… Anything else means yes: that is what was asked. */
+export const isOff = (v: unknown): boolean => v === false || /^(?:non|no|off|0|false|faux|etein\w*|desactiv\w*|coup\w*|ferm\w*|arret\w*|quitt\w*|sort\w*)\b/.test(fold(str(v)));
 export function int(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(",", ".")) : NaN;
   return Number.isFinite(n) ? n : null;

@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Journal" };
 
 const VIEWS = { tout: "Tout", change: "Ce qui a changé", refus: "Ce qui n'a pas marché" } as const;
 type View = keyof typeof VIEWS;
-const FROM: Record<Place, string> = { voix: "À voix haute", ecrit: "Par écrit", telegram: "Sur Telegram", seul: "Automatiquement" };
+const FROM: Record<Place, string> = { voix: "À voix haute", ecrit: "Par écrit", telegram: "Sur Telegram", raccourci: "Par un raccourci", seul: "Automatiquement" };
 
 /** Everything Delta did, in plain sight. */
 export default async function Journal({ searchParams }: PageProps<"/journal">) {

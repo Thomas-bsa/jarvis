@@ -1,6 +1,9 @@
+import { PAGES, instant, type Order } from "@/core/instant";
 import { UNREACHED } from "@/core/lines";
 import { scrub } from "@/core/secrets";
+import { clock, dayOf, hourOf, longDay, now as nowIn } from "@/core/time";
 import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
+import { Torch, battery, batteryWords, deviceState, fullScreen, savePicture } from "./appareil";
 import { AudioDesk, readWav, type Slice } from "./audio";
 import { Notebook } from "./carnet";
 import { DirectLine } from "./direct";
@@ -44,6 +47,15 @@ export interface EngineState {
   muted: boolean;
   sight: Sight | null;
   facing: Facing;
+  /** The camera fills the screen. */
+  vision: boolean;
+  /** Delta in a small window above the other applications. */
+  floating: Window | null;
+  torch: boolean;
+  /** Loudness of Delta's voice on this device, 0 to 100. */
+  volume: number;
+  /** The list of everything that can be asked. */
+  palette: boolean;
   doing: string | null;
   notice: { text: string; tone: "info" | "souci" } | null;
   timers: Timer[];
@@ -65,6 +77,8 @@ export interface WakeOptions {
   photo?: string;
   /** An older conversation to take up again. */
   resume?: string;
+  /** What the screen shows instead of `say`. */
+  shown?: string;
 }
 
 interface Setup {
@@ -80,6 +94,7 @@ const LOUD = 0.14;
 const TICKET_LIFE = 90000;
 const TIMERS_KEY = "delta-minuteurs";
 const HANDS_FREE_KEY = "delta-mains-libres";
+const VOLUME_KEY = "delta-volume";
 const QUIET_SLICE = new Int16Array(640);
 
 let counter = 0;
@@ -95,6 +110,11 @@ export class Engine {
     muted: false,
     sight: null,
     facing: "environment",
+    vision: false,
+    floating: null,
+    torch: false,
+    volume: 100,
+    palette: false,
     doing: null,
     notice: null,
     timers: [],
@@ -106,6 +126,7 @@ export class Engine {
   });
   readonly audio = new AudioDesk();
   readonly eyes = new Eyes();
+  private torch = new Torch();
 
   private setup: Setup | null = null;
   private line: TalkLine | null = null;
@@ -148,13 +169,15 @@ export class Engine {
     (p) => this.workDone(p)
   );
   private watch = new NameWatch(
-    (rest) => void this.wake(rest ? { say: rest } : {}),
+    (rest) => {
+      if (!this.order(rest, true)) void this.wake(rest ? { say: rest } : {});
+    },
     () => this.handsFree(false, "Le navigateur refuse l'écoute du nom. Autorise le micro pour ce site.")
   );
 
   constructor() {
     this.audio.onSpeaking = () => this.mood();
-    this.eyes.onEnded = () => this.store.set({ sight: null });
+    this.eyes.onEnded = () => this.store.set({ sight: null, vision: false });
   }
 
   /** Called once the page is alive, and again whenever the profile changes. */
@@ -166,6 +189,10 @@ export class Engine {
     window.addEventListener("pagehide", () => this.farewell());
     this.restoreTimers();
     this.works.restore();
+    try {
+      const volume = Number(localStorage.getItem(VOLUME_KEY) ?? 100);
+      if (volume >= 0 && volume < 100) this.setVolume(volume);
+    } catch {}
     this.notebook.restore();
     this.notebook.sendAll();
     if (canListenForName() && localStorage.getItem(HANDS_FREE_KEY) === "1") {
@@ -213,7 +240,7 @@ export class Engine {
   async wake(options: WakeOptions = {}): Promise<void> {
     if (this.awake) {
       if (options.photo) this.look(options.photo);
-      if (options.say) this.say(options.say, options.hidden);
+      if (options.say) this.say(options.say, options.hidden, options.shown);
       return;
     }
     // Before anything else: this must happen during the tap itself.
@@ -268,7 +295,7 @@ export class Engine {
   }
 
   private async connect(run: number, ticket: Promise<LiveTicket>) {
-    const context = { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image() };
+    const context = { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image(), device: () => this.device() };
     try {
       const t = await ticket;
       if (run !== this.run) return;
@@ -309,7 +336,7 @@ export class Engine {
       },
       speaking: () => this.audio.speaking,
     };
-    this.line = new RelayLine(events, { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image() });
+    this.line = new RelayLine(events, { talk: this.talk.id, lines: () => this.plainLines(), image: () => this.image(), device: () => this.device() });
     this.store.set({
       mode: "relais",
       repairing: false,
@@ -330,6 +357,7 @@ export class Engine {
     this.audio.hush();
     this.audio.closeMic();
     this.eyes.close();
+    void this.torch.light(false, null);
     this.clearReveals(false);
     for (const r of this.running.values()) r.stop.abort();
     this.running.clear();
@@ -340,7 +368,7 @@ export class Engine {
     this.lock = null;
     if (this.profile.sounds) this.audio.chime("veille");
     this.audio.use("auto");
-    this.store.set({ phase: "veille", mode: null, repairing: false, interim: "", doing: null, sight: null, muted: false, since: null, notice });
+    this.store.set({ phase: "veille", mode: null, repairing: false, interim: "", doing: null, sight: null, vision: false, torch: false, muted: false, since: null, notice });
     if (this.state.handsFree) this.watch.start();
   }
 
@@ -413,9 +441,9 @@ export class Engine {
 
   /** The line is open: say hello, or pass on what was said in the meantime. */
   private begin() {
-    const { say, hidden, photo } = this.options;
+    const { say, hidden, photo, shown } = this.options;
     if (photo) this.line!.see(photo);
-    if (say) this.say(say, hidden);
+    if (say) this.say(say, hidden, shown);
     else if (this.lastVoice) for (const s of this.early) this.line!.hear(s.pcm, s.level);
     else if (this.line!.kind === "direct") {
       this.expecting = Date.now();
@@ -501,20 +529,25 @@ export class Engine {
 
   private plainLines = (): Line[] => this.state.lines.map(({ who, text, cut }) => ({ who, text: scrub(cut ? `${text.trim()}…` : text.trim()) }));
 
+  /** From the keyboard. What the device can do by itself is done at once; the rest is for Delta. */
+  write(text: string) {
+    if (!this.order(text)) this.say(text);
+  }
+
   /** Written words, from the keyboard or a button. A password typed by mistake does not leave the device. */
-  say(text: string, hidden = false) {
+  say(text: string, hidden = false, shown?: string) {
     const words = scrub(text.trim());
     if (!words) return;
-    if (!this.awake) return void this.wake({ say: words, quiet: true, hidden });
+    if (!this.awake) return void this.wake({ say: words, quiet: true, hidden, shown });
     if (!this.open || !this.line) {
-      this.options = { ...this.options, say: words, hidden };
+      this.options = { ...this.options, say: words, hidden, shown };
       return;
     }
     if (this.audio.speaking) this.hush();
     this.skipping = false;
     this.lastWords = this.expecting = Date.now();
     if (!hidden) {
-      this.store.set((s) => ({ lines: [...s.lines, { id: ++counter, who: "moi", text: words, start: Date.now() }] }));
+      this.store.set((s) => ({ lines: [...s.lines, { id: ++counter, who: "moi", text: shown ?? words, start: Date.now() }] }));
       this.newLine = true;
       this.note(false);
     }
@@ -619,9 +652,10 @@ export class Engine {
     this.running.set(key, { stop, name: call.name });
     try {
       if (this.guarded.has(call.name)) await this.wordsIn();
+      const appareil = call.name === "appareil" ? await this.device() : undefined;
       const r = await post<ToolResult & { timing?: ToolAnswer["timing"] }>(
         "/api/outil",
-        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id, ...this.exchange() },
+        { nom: call.name, args: call.args, image: call.name === "reflechir" ? this.image() : null, conversation: this.talk.id, appareil, ...this.exchange() },
         { signal: stop.signal }
       );
       if (run !== this.run) return null;
@@ -706,7 +740,8 @@ export class Engine {
     this.works.forget(id);
   }
 
-  private effect(e: Effect) {
+  /** What the device can do. `touched`: from a button, which some browsers insist on. */
+  effect(e: Effect, touched = false) {
     switch (e.do) {
       case "minuteur":
         this.store.set((s) => ({ timers: [...s.timers, { id: e.id, name: e.name, end: e.end, total: e.total, over: false }] }));
@@ -728,6 +763,27 @@ export class Engine {
       case "travail":
         this.works.follow(e.id, e.title);
         break;
+      case "vision":
+        void this.vision(e.on, e.facing);
+        break;
+      case "photo":
+        void this.keepPicture();
+        break;
+      case "torche":
+        void this.shine(e.on);
+        break;
+      case "volume":
+        this.setVolume(e.to ?? this.state.volume + (e.by ?? 0));
+        break;
+      case "vibrer":
+        if (!navigator.vibrate?.([200, 100, 200])) this.report("Cet appareil ne vibre pas depuis une page web.");
+        break;
+      case "plein-ecran":
+        void this.wholeScreen(e.on, touched);
+        break;
+      case "fenetre":
+        void this.float(e.on, touched);
+        break;
       case "effacer":
         this.store.set({ panels: [] });
         break;
@@ -738,6 +794,147 @@ export class Engine {
       case "terminer":
         this.ending = { at: Date.now() + (e.do === "terminer" ? 2600 : 3200), restart: e.do === "relancer" };
         break;
+    }
+  }
+
+  // ---------- The device itself ----------
+
+  /** Something the device could not do. Delta says it if it is there, the screen otherwise. */
+  private report(words: string) {
+    if (this.awake && this.open) this.asides.push(`${words} Dis-le en une phrase.`);
+    else this.tell(words, "souci");
+  }
+
+  device() {
+    return deviceState(this.state.volume, this.state.torch);
+  }
+
+  setVolume(to: number) {
+    const volume = Math.round(Math.min(100, Math.max(0, to)));
+    this.store.set({ volume });
+    this.audio.setVolume(volume / 100);
+    try {
+      localStorage.setItem(VOLUME_KEY, String(volume));
+    } catch {}
+  }
+
+  async shine(on: boolean): Promise<string | null> {
+    const refusal = await this.torch.light(on, this.eyes.sight === "camera" ? this.eyes.stream : null);
+    this.store.set({ torch: on && !refusal });
+    if (refusal) this.report(refusal);
+    return refusal;
+  }
+
+  private async wholeScreen(on: boolean, touched: boolean) {
+    const refusal = await fullScreen(on);
+    if (refusal === "impossible") this.report("Ce navigateur ne permet pas le plein écran. Sur iPhone, installe Delta sur l'écran d'accueil : il s'ouvre alors sans barre d'adresse.");
+    else if (refusal && !touched) this.needsTouch("Le navigateur veut un geste pour passer en plein écran.", "Passer en plein écran", { do: "plein-ecran", on });
+  }
+
+  /** Delta above the other windows: only some computers' browsers can. */
+  private async float(on: boolean, touched: boolean) {
+    this.state.floating?.close();
+    if (!on) return;
+    const pip = (window as { documentPictureInPicture?: { requestWindow(o: { width: number; height: number }): Promise<Window> } }).documentPictureInPicture;
+    if (!pip) return this.report("La fenêtre flottante demande Chrome ou Edge, sur un ordinateur.");
+    try {
+      const w = await pip.requestWindow({ width: 360, height: 236 });
+      w.addEventListener("pagehide", () => this.store.set((s) => (s.floating === w ? { floating: null } : {})));
+      this.store.set({ floating: w });
+    } catch {
+      if (!touched) this.needsTouch("Le navigateur veut un geste pour ouvrir la fenêtre.", "Ouvrir la fenêtre flottante", { do: "fenetre", on });
+    }
+  }
+
+  private needsTouch(why: string, label: string, effect: Effect) {
+    this.show({ kind: "geste", title: "Un geste suffit", why, label, effect });
+  }
+
+  /** An order that needs nobody: true when it was one. `aloud` when the owner may be far from the screen. */
+  order(text: string, aloud = false): boolean {
+    const order = instant(text);
+    if (!order) return false;
+    if (aloud) this.audio.unlock();
+    void this.obey(order).then((answer) => {
+      if (this.awake) {
+        const line = (who: Line["who"], words: string): Said => ({ id: ++counter, who, text: words, start: Date.now() });
+        this.store.set((s) => ({ lines: [...s.lines, line("moi", text.trim()), ...(answer ? [line("delta", answer)] : [])] }));
+        this.newLine = true;
+      } else if (answer) this.tell(answer);
+      if (!aloud) return;
+      // Then the ear goes back to waiting for its name.
+      const listen = () => void setTimeout(() => this.state.handsFree && !this.awake && this.watch.start(), 800 + this.audio.pending);
+      if (answer) void this.read(answer).catch(() => this.audio.chime("panneau")).finally(listen);
+      else listen();
+    });
+    return true;
+  }
+
+  /** Returns what there is to say about it. */
+  private async obey(o: Order): Promise<string> {
+    const { tz } = this.profile.city;
+    const setting = async (quoi: string, valeur: string, done: string) => {
+      const r = await post<ToolResult>("/api/outil", { nom: "reglage", args: { quoi, valeur } }).catch((e: Error) => ({ ok: false, message: e.message }) as ToolResult);
+      if (r.ok) this.setup?.refresh();
+      return r.ok ? done : r.message;
+    };
+    switch (o.do) {
+      case "heure":
+        return `Il est ${clock(hourOf(nowIn(tz)))}.`;
+      case "date":
+        return `Nous sommes ${longDay(dayOf(nowIn(tz)))}.`;
+      case "batterie": {
+        const b = await battery();
+        return batteryWords({ battery: b && Math.round(b.level * 100), charging: Boolean(b?.charging) });
+      }
+      case "minuteur": {
+        const args = { secondes: o.seconds, nom: o.name };
+        // The server backs it up with a notification; without the network, it still rings here.
+        const r = await post<ToolResult>("/api/outil", { nom: "minuteur_lancer", args }).catch(() => null);
+        if (r?.effect) this.effect(r.effect);
+        else this.effect({ do: "minuteur", id: randomId(), name: o.name || "Minuteur", end: Date.now() + o.seconds * 1000, total: o.seconds });
+        return r?.ok ? r.message : "Minuteur lancé.";
+      }
+      case "arreter-minuteur": {
+        const any = this.state.timers.length > 0;
+        this.state.timers.forEach((t) => this.stopTimer(t.id));
+        return any ? "Minuteur arrêté." : "Aucun minuteur en cours.";
+      }
+      case "volume":
+        this.effect(o);
+        return `Ma voix est à ${this.state.volume} %.`;
+      case "torche":
+        return (await this.shine(o.on)) ? "" : o.on ? "Lampe allumée." : "Lampe éteinte.";
+      case "plein-ecran":
+        this.effect(o, true);
+        return "";
+      case "page":
+        this.setup?.navigate(PAGES[o.page]);
+        return "";
+      case "vision":
+        void this.vision(o.on);
+        return "";
+      case "couleur":
+        return setting("couleur", o.colour, "Et voilà.");
+      case "forme":
+        return setting("forme", o.shape, "Et voilà.");
+      case "concentration":
+        return setting("concentration", o.on ? "oui" : "non", o.on ? "Mode concentration : une petite étape à la fois." : "Mode concentration terminé.");
+      case "effacer":
+        this.effect(o);
+        return "";
+      case "terminer":
+        this.sleep();
+        return "";
+      case "calcul":
+        return `${o.expression} = ${o.result}`;
+      case "hasard": {
+        const n = crypto.getRandomValues(new Uint32Array(1))[0];
+        return o.what === "piece" ? (n % 2 ? "Pile." : "Face.") : `Le dé donne ${(n % 6) + 1}.`;
+      }
+      case "aide":
+        this.store.set({ palette: true });
+        return "";
     }
   }
 
@@ -775,10 +972,38 @@ export class Engine {
   }
   closeEyes() {
     this.eyes.close();
-    this.store.set({ sight: null });
+    if (this.state.torch) void this.torch.light(false, null);
+    this.store.set({ sight: null, vision: false, torch: false });
   }
   flip() {
     void this.see("camera", this.state.facing === "user" ? "environment" : "user");
+  }
+
+  /** The camera takes the whole screen, and Delta listens to what is asked about it. */
+  async vision(on: boolean, facing: Facing = this.eyes.facing): Promise<void> {
+    if (!on) return this.closeEyes();
+    this.store.set({ vision: true });
+    if (this.eyes.sight !== "camera" || this.eyes.facing !== facing) await this.see("camera", facing);
+    if (!this.state.sight) return this.store.set({ vision: false });
+    if (!this.awake) await this.wake({ say: "(J'ouvre la caméra en grand : regarde ce que je montre. Dis juste que tu regardes, en trois mots, puis attends ma question.)", hidden: true });
+  }
+
+  /** A question about this very moment, with a sharp picture of it. `label` is what the screen shows. */
+  ask(words: string, label?: string) {
+    const photo = this.eyes.shot(1600, 0.85) ?? undefined;
+    if (photo && this.awake) {
+      this.line?.see(photo);
+      this.lastFrame = Date.now();
+    }
+    if (this.awake) this.say(words, false, label);
+    else void this.wake({ say: words, shown: label, photo });
+  }
+
+  private async keepPicture(): Promise<void> {
+    const jpeg = this.eyes.shot(4096, 0.92);
+    if (!jpeg) return this.report("La caméra est fermée : il n'y a rien à photographier.");
+    this.audio.chime("panneau");
+    await savePicture(jpeg);
   }
 
   private sendView(now: number) {

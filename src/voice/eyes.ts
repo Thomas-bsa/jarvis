@@ -1,16 +1,23 @@
+import type { Facing } from "@/core/types";
 import { toBase64 } from "./audio";
 
 // What Delta sees: the camera, a shared screen, or a photo.
 
 export type Sight = "camera" | "ecran";
-export type Facing = "user" | "environment";
+export type { Facing };
+
+const camera = (facing: "user" | "environment", wide: boolean) =>
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: wide ? 1920 : 1280 }, height: { ideal: wide ? 1080 : 720 } }, audio: false });
 
 export class Eyes {
   stream: MediaStream | null = null;
+  /** The camera on the other side, when both are open. */
+  second: MediaStream | null = null;
   sight: Sight | null = null;
   facing: Facing = "environment";
   /** The video element on screen: what Delta sees is always shown to its owner. */
   private video: HTMLVideoElement | null = null;
+  private inset: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private last: Uint8ClampedArray | null = null;
 
@@ -18,17 +25,24 @@ export class Eyes {
   onEnded: () => void = () => {};
 
   async open(sight: Sight, facing: Facing = this.facing): Promise<void> {
-    const stream =
-      sight === "ecran"
-        ? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false })
-        : await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
-            audio: false,
-          });
+    // Phones lend one camera at a time: the old one must go first, or the new one fails.
+    if (sight === "camera" && this.sight === "camera") this.close();
+    const back = facing === "user" ? "user" : "environment";
+    const stream = sight === "ecran" ? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false }) : await camera(back, facing !== "both");
+    // Few devices can open both sides at once: without the second one, the first is enough.
+    const second = sight === "camera" && facing === "both" ? await camera("user", false).catch(() => null) : null;
+    // Some phones pretend, and cut the first one.
+    const alive = stream.getVideoTracks()[0]?.readyState === "live" && !stream.getVideoTracks()[0].muted;
     this.close();
+    if (second && !alive) {
+      second.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => t.stop());
+      return this.open(sight, "environment");
+    }
     this.stream = stream;
+    this.second = second;
     this.sight = sight;
-    this.facing = facing;
+    this.facing = facing === "both" && !second ? "environment" : facing;
     stream.getVideoTracks()[0]?.addEventListener("ended", () => {
       if (this.stream !== stream) return;
       this.close();
@@ -37,28 +51,34 @@ export class Eyes {
   }
 
   close() {
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = null;
+    for (const s of [this.stream, this.second]) s?.getTracks().forEach((t) => t.stop());
+    this.stream = this.second = null;
     this.sight = null;
     this.last = null;
-    if (this.video) this.video.srcObject = null;
+    for (const v of [this.video, this.inset]) if (v) v.srcObject = null;
   }
 
-  attach(video: HTMLVideoElement | null) {
+  attach(video: HTMLVideoElement | null, inset: HTMLVideoElement | null = null) {
     this.video = video;
-    if (video && video.srcObject !== this.stream) {
-      video.srcObject = this.stream;
-      void video.play().catch(() => {});
+    this.inset = inset;
+    for (const [v, s] of [[video, this.stream], [inset, this.second]] as const) {
+      if (!v || v.srcObject === s) continue;
+      v.srcObject = s;
+      void v.play().catch(() => {});
     }
   }
 
   private draw(width: number, height: number): CanvasRenderingContext2D | null {
     if (!this.video) return null;
     this.canvas ??= document.createElement("canvas");
-    this.canvas.width = width;
+    const other = width > 100 && this.second && this.inset && this.inset.readyState >= 2 ? this.inset : null;
+    const side = other ? Math.round((height * other.videoWidth) / other.videoHeight) : 0;
+    this.canvas.width = width + side;
     this.canvas.height = height;
     const c = this.canvas.getContext("2d", { willReadFrequently: width < 100 });
     c?.drawImage(this.video, 0, 0, width, height);
+    // Both sides in one picture, the owner on the right.
+    if (other) c?.drawImage(other, width, 0, side, height);
     return c;
   }
 

@@ -264,8 +264,8 @@ export interface Trace {
   place: Place;
 }
 
-/** From where Delta is being talked to. */
-export const PLACES = ["voix", "ecrit", "telegram", "seul"] as const;
+/** From where Delta is being talked to. "raccourci": Siri, an automation, a sticker. "seul": nobody is there. */
+export const PLACES = ["voix", "ecrit", "telegram", "raccourci", "seul"] as const;
 export type Place = (typeof PLACES)[number];
 
 /** Something outside Delta that it can trigger: lights, a scenario, a script… */
@@ -330,7 +330,9 @@ export type PanelBody =
   | { kind: "brouillon"; held: string; to: string; subject: string; body: string; from: string }
   | { kind: "accord"; held: string; what: string; button: string }
   | { kind: "copie"; text: string }
-  | { kind: "coller" };
+  | { kind: "coller" }
+  /** The browser wants a finger for this: here is the button. */
+  | { kind: "geste"; why: string; label: string; effect: Effect };
 
 export interface MailLine {
   id: string;
@@ -345,6 +347,20 @@ export interface MailLine {
 export type Panel = { id: string; title: string } & PanelBody;
 export type NewPanel = { title: string } & PanelBody;
 
+/** Which side the camera looks at: the owner, the world, or both at once. */
+export type Facing = "user" | "environment" | "both";
+
+/** What the device says of itself, so that Delta does not guess. */
+export interface DeviceState {
+  /** 0 to 100; null when the browser keeps it to itself. */
+  battery: number | null;
+  charging: boolean;
+  /** Loudness of Delta's voice, 0 to 100. */
+  volume: number;
+  torch: boolean;
+  phone: boolean;
+}
+
 /** Something only the device can do. */
 export type Effect =
   | { do: "minuteur"; id: string; name: string; end: number; total: number }
@@ -352,6 +368,16 @@ export type Effect =
   /** What was waiting for a yes is done: its panel can go. */
   | { do: "regle" }
   | { do: "camera"; on: boolean; facing: "user" | "environment" }
+  /** The camera takes the whole screen, with what it is good for under the thumb. */
+  | { do: "vision"; on: boolean; facing?: Facing }
+  /** Keeps what the camera sees, as a file. */
+  | { do: "photo" }
+  | { do: "torche"; on: boolean }
+  | { do: "volume"; to?: number; by?: number }
+  | { do: "vibrer" }
+  | { do: "plein-ecran"; on: boolean }
+  /** A small window that stays above the other applications. */
+  | { do: "fenetre"; on: boolean }
   | { do: "effacer" }
   | { do: "page"; path: string }
   /** Something goes on without Delta: say when it is done. */

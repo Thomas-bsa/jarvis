@@ -68,15 +68,35 @@ ${name}. ${p.tone === "tu" ? "Tutoie" : "Vouvoie"} toujours. ${p.callMe ? `Dis �
 const FAR = `# Ta façon d'écrire
 On te parle depuis Telegram, loin de l'application : ta réponse part en un message, qui est parfois lu à voix haute. Des phrases naturelles et courtes, l'essentiel d'abord. Ce que tu mets au tableau part dans un second message ; il n'y a ni caméra, ni minuteur à l'écran, ni page à ouvrir.`;
 
-export type Mode = "voix" | "ecrit" | "telegram";
+/** For a mind that wanders: the owner has asked for it. */
+const FOCUS = `# Mode concentration
+La personne se disperse vite, et a choisi ce mode. La réponse, ou la toute prochaine chose à faire, d'abord : trois phrases courtes au plus, sans préambule.
+- Plus gros que cela ? Découpe en petites étapes, ne donne que la première, puis demande si on passe à la suivante.
+- Une question à la fois, des mots simples, jamais de liste dans une liste.
+- Une chose est faite ? Dis-le en deux mots. On change de sujet ? Réponds, puis rappelle en une phrase ce qui était en cours.
+- Chaleur toujours. Jamais de reproche, ni rien qui laisse entendre qu'il aurait fallu s'en souvenir.`;
+
+const TONGUES = {
+  fr: "Tu parles français, même si l'on emploie une autre langue, sauf si l'on te demande de traduire.",
+  auto: "Tu réponds dans la langue où l'on te parle ; français par défaut.",
+};
+const INTERPRETER =
+  "On te demande de servir d'interprète ? Dès la phrase suivante, redis chaque phrase dans l'autre langue, à la première personne, sans rien ajouter ni commenter, dans un sens comme dans l'autre, jusqu'à « fin de la traduction ».";
+
+const EARS = `# Ta façon de parler
+On te parle par Siri ou par un raccourci, sans écran : ta réponse est lue à voix haute. Deux phrases au plus, l'essentiel d'abord, sans Markdown ni symbole. Rien ne s'affiche : ce que tu mettrais au tableau, dis-le en quelques mots, ou propose de le garder dans une note.`;
+
+export type Mode = "voix" | "ecrit" | "telegram" | "raccourci";
 
 export const persona = (p: Profile, mode: Mode) =>
   [
     `Tu es Delta, l'intelligence artificielle personnelle ${of(p.name || "la personne qui te parle")}. Tu es pour cette personne ce que JARVIS est à Tony Stark : une présence calme, vive et loyale, qui anticipe, qui agit, et dont l'esprit ne prend jamais le pas sur l'utilité. Ton nom est la lettre Δ, le symbole du changement.`,
-    { voix: VOICE, ecrit: WRITTEN, telegram: FAR }[mode],
+    { voix: VOICE, ecrit: WRITTEN, telegram: FAR, raccourci: EARS }[mode],
     REMEMBERS,
     ACTS,
     character(p),
+    ...(p.focus ? [FOCUS] : []),
+    `# Langues\n${TONGUES[p.tongue]} ${INTERPRETER}`,
     owner(p),
   ].join("\n\n");
 
@@ -144,7 +164,7 @@ export async function context(p: Profile, { talk = null, sentence = null, resume
   if (papers.length) blocks.push(`# Documents confiés, à lire avec l'outil document\n${papers.map((d) => `- « ${d.name} » (${describe(d)}) : ${clip(d.summary, 150)}`).join("\n")}`);
   if (protocol.length) {
     blocks.push(
-      `# Protocoles\n${protocol.map((x) => `- ${x.name}${x.time && x.active ? ` (seul, ${daysWords(x.days)} à ${clock(x.time)})` : ""}`).join("\n")}`
+      `# Protocoles\n${protocol.map((x) => `- ${x.name}${x.phrase ? `, dès qu'on te dit « ${x.phrase} »` : ""}${x.time && x.active ? ` (seul, ${daysWords(x.days)} à ${clock(x.time)})` : ""}`).join("\n")}`
     );
   }
   blocks.push(`# Google\n${sayGoogle(completeLink(state.find((s) => s.id === "google")))}`);

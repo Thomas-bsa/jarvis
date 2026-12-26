@@ -114,7 +114,7 @@ export class RelayLine implements TalkLine {
       const lignes: Line[] = this.context.lines().slice(-20);
       // The engine has already written down what was typed.
       if (text && lignes[lignes.length - 1]?.text !== text) lignes.push({ who: "moi", text });
-      const r = await post<Answer>("/api/relais", { lignes, audio, image: this.context.image(), conversation: this.context.talk }, { signal: this.abort.signal });
+      const r = await post<Answer>("/api/relais", { lignes, audio, image: this.context.image(), conversation: this.context.talk, appareil: await this.context.device() }, { signal: this.abort.signal });
       if (this.closed) return;
       if (r.entendu) this.events.heard(r.entendu, false);
       this.events.results({ panels: r.panels, effects: r.effects, changed: Boolean(r.changed) });
