@@ -957,10 +957,10 @@ export class Engine {
 
   async see(sight: Sight, facing: Facing = this.eyes.facing): Promise<void> {
     try {
-      await this.eyes.open(sight, facing);
+      if (!this.eyes.already(sight, facing)) await this.eyes.open(sight, facing);
       this.lastFrame = 0;
       this.photo = null;
-      this.store.set({ sight, facing, notice: null });
+      this.store.set({ sight, facing: this.eyes.facing, notice: null });
     } catch (e) {
       const refused = (e as Error).name === "NotAllowedError";
       if (refused && sight === "ecran") return; // changed their mind
@@ -983,9 +983,14 @@ export class Engine {
   async vision(on: boolean, facing: Facing = this.eyes.facing): Promise<void> {
     if (!on) return this.closeEyes();
     this.store.set({ vision: true });
-    if (this.eyes.sight !== "camera" || this.eyes.facing !== facing) await this.see("camera", facing);
-    if (!this.state.sight) return this.store.set({ vision: false });
-    if (!this.awake) await this.wake({ say: "(J'ouvre la caméra en grand : regarde ce que je montre. Dis juste que tu regardes, en trois mots, puis attends ma question.)", hidden: true });
+    // Waking up must begin during the tap itself; the camera opens meanwhile.
+    if (!this.awake) void this.wake({ say: "(J'ouvre la caméra en grand : tu vas voir ce que je montre. Dis juste que tu regardes, en trois mots, puis attends ma question.)", hidden: true });
+    await this.see("camera", facing);
+    if (this.state.sight !== "camera") this.store.set({ vision: false });
+  }
+  /** Back to the page, the camera in a corner. */
+  shrink() {
+    this.store.set({ vision: false });
   }
 
   /** A question about this very moment, with a sharp picture of it. `label` is what the screen shows. */
@@ -1000,6 +1005,7 @@ export class Engine {
   }
 
   private async keepPicture(): Promise<void> {
+    if (this.eyes.sight === null) return void this.vision(true);
     const jpeg = this.eyes.shot(4096, 0.92);
     if (!jpeg) return this.report("La caméra est fermée : il n'y a rien à photographier.");
     this.audio.chime("panneau");

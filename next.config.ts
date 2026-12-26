@@ -10,8 +10,9 @@ const voice = [process.env.DELTA_GEMINI_URL || "https://generativelanguage.googl
 
 const policy = [
   "default-src 'self'",
-  // Next.js writes small scripts in the page itself.
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  // Next.js writes small scripts in the page itself. WebAssembly: hands, objects and the
+  // owner's voice are recognised on the device.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://upload.wikimedia.org",
   "font-src 'self' data:",

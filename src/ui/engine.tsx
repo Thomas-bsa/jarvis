@@ -68,7 +68,10 @@ export function EngineHost({ profile }: { profile: Profile }) {
         e.preventDefault();
         if (phase === "veille") void engine.wake();
         else engine.hush();
-      } else if (e.code === "Escape") engine.sleep();
+      } else if (e.code === "Escape") {
+        if (engine.store.get().vision) void engine.vision(false);
+        else engine.sleep();
+      }
       else if (e.key === "m" || e.key === "M") engine.mute();
     };
     window.addEventListener("keydown", press);

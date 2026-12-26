@@ -1,14 +1,16 @@
 // Runs even when Delta is closed: rings, opens the right page, and says so when the network is gone.
 
 const SHARED = "delta-partage";
+/** What the pages keep: small models that run on the device. */
+const KEPT = [SHARED, "delta-modeles"];
 
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      // Nothing is cached here; an earlier application at this address may have left something.
-      for (const key of await caches.keys()) if (key !== SHARED) await caches.delete(key);
+      // An earlier application at this address may have left something.
+      for (const key of await caches.keys()) if (!KEPT.includes(key)) await caches.delete(key);
       await self.clients.claim();
     })()
   );

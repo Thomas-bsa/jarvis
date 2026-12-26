@@ -86,6 +86,9 @@ export class Torch {
 
 // ---------- Screen ----------
 
+/** A small window above the others: Chrome and Edge, on a computer. */
+export const canFloat = () => typeof window !== "undefined" && "documentPictureInPicture" in window && !isPhone();
+
 /** Why it did not work: the browser wants a finger, or cannot do it at all. */
 export type Refusal = "doigt" | "impossible";
 

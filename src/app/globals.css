@@ -161,7 +161,7 @@
     linear-gradient(var(--coin) 0 0) 0 100% / 1px 11px,
     linear-gradient(var(--coin) 0 0) 100% 100% / 11px 1px,
     linear-gradient(var(--coin) 0 0) 100% 100% / 1px 11px,
-    linear-gradient(rgb(10 14 21 / 0.86) 0 0);
+    linear-gradient(var(--fond, rgb(10 14 21 / 0.86)) 0 0);
   background-repeat: no-repeat;
 }
 

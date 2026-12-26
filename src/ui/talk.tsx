@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/core/types";
+import { canFloat, isPhone } from "@/voice/appareil";
 import type { EngineState, Said } from "@/voice/engine";
 import { engine, useEngine } from "./engine";
 import { Icon, type IconName } from "./icons";
@@ -123,12 +124,13 @@ function Round({ icon, label, on = false, danger = false, onClick }: { icon: Ico
   );
 }
 
-const canShareScreen = () => typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/iPhone|iPad|Android/.test(navigator.userAgent);
+const canShareScreen = () => typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !isPhone();
 
 /** Shown only during a conversation, so reading the device here never disagrees with the server. */
 export function Controls({ writing, onWrite }: { writing: boolean; onWrite: () => void }) {
   const muted = useEngine((s) => s.muted);
   const sight = useEngine((s) => s.sight);
+  const floating = useEngine((s) => s.floating);
   return (
     <div className="flex items-center justify-center gap-3" role="group" aria-label="Commandes de la conversation">
       <Round icon={muted ? "micro-coupe" : "micro"} label={muted ? "Rouvrir le micro (M)" : "Couper le micro (M)"} on={!muted} onClick={() => engine.mute()} />
@@ -136,7 +138,7 @@ export function Controls({ writing, onWrite }: { writing: boolean; onWrite: () =
         icon="camera"
         label={sight === "camera" ? "Fermer la caméra" : "Montrer avec la caméra"}
         on={sight === "camera"}
-        onClick={() => (sight === "camera" ? engine.closeEyes() : void engine.see("camera"))}
+        onClick={() => (sight === "camera" ? engine.closeEyes() : void engine.vision(true))}
       />
       {canShareScreen() && (
         <Round
@@ -144,6 +146,14 @@ export function Controls({ writing, onWrite }: { writing: boolean; onWrite: () =
           label={sight === "ecran" ? "Ne plus montrer mon écran" : "Montrer mon écran"}
           on={sight === "ecran"}
           onClick={() => (sight === "ecran" ? engine.closeEyes() : void engine.see("ecran"))}
+        />
+      )}
+      {canFloat() && (
+        <Round
+          icon="fenetre"
+          label={floating ? "Fermer la petite fenêtre" : "Garder Delta au-dessus des autres fenêtres"}
+          on={Boolean(floating)}
+          onClick={() => engine.effect({ do: "fenetre", on: !floating }, true)}
         />
       )}
       <Round icon="clavier" label={writing ? "Fermer le clavier" : "Écrire"} on={writing} onClick={onWrite} />
@@ -157,6 +167,7 @@ export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; a
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const awake = useEngine((s) => s.phase !== "veille");
 
   const send = () => {
     if (!text.trim()) return;
@@ -176,6 +187,7 @@ export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; a
     >
       <IconButton icon="trombone" label="Joindre une photo ou un document" onClick={() => file.current?.click()} />
       <FileInput input={file} onTaken={onSend} />
+      {!awake && <IconButton icon="camera" label="Montrer avec la caméra" onClick={() => void engine.vision(true)} />}
       <textarea
         ref={area}
         value={text}

@@ -12,6 +12,8 @@ import { IconButton } from "./kit";
 import { DropZone } from "./papers";
 import "./settings/device"; // catches the browser's offer to install the application
 import { StateLine } from "./talk";
+import { Floating } from "./floating";
+import { Vision } from "./vision";
 
 // What surrounds every page: the way around, and everything that must stay in sight
 // wherever you are (a conversation, a timer, what the camera sees).
@@ -32,19 +34,25 @@ const PLACES: Place[] = [
 export function Shell({ profile, health, children }: { profile: Profile; health: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const awake = useEngine((s) => s.phase !== "veille");
+  const vision = useEngine((s) => s.vision);
   const home = path === "/";
   return (
-    <div className="lg:pl-20">
+    <>
       <EngineHost profile={profile} />
-      <Rail path={path} places={health ? [PLACES[0], HEALTH, ...PLACES.slice(1)] : PLACES} />
-      {children}
-      <Notice />
+      {/* Behind the camera, nothing can be touched. */}
+      <div className="lg:pl-20" inert={vision}>
+        <Rail path={path} places={health ? [PLACES[0], HEALTH, ...PLACES.slice(1)] : PLACES} />
+        {children}
+        {!vision && <Eye home={home} />}
+        {!home && <Capsule tone={profile.tone} awake={awake} />}
+        {!(home && awake) && <Dock path={path} />}
+      </div>
+      <Vision profile={profile} />
+      <Floating tone={profile.tone} />
       <Running />
+      <Notice />
       <DropZone />
-      <Eye home={home} />
-      {!home && <Capsule tone={profile.tone} awake={awake} />}
-      {!(home && awake) && <Dock path={path} />}
-    </div>
+    </>
   );
 }
 
@@ -146,11 +154,12 @@ function Capsule({ tone, awake }: { tone: Profile["tone"]; awake: boolean }) {
 function Eye({ home }: { home: boolean }) {
   const sight = useEngine((s) => s.sight);
   const facing = useEngine((s) => s.facing);
+  const floating = useEngine((s) => s.floating);
   const video = useRef<HTMLVideoElement>(null);
   const [large, setLarge] = useState(false);
   useEffect(() => {
-    engine.eyes.attach(sight ? video.current : null);
-  }, [sight, facing]);
+    if (!floating) engine.eyes.attach(sight ? video.current : null);
+  }, [sight, facing, floating]);
   if (!sight) return null;
   return (
     <figure
@@ -160,7 +169,7 @@ function Eye({ home }: { home: boolean }) {
           : `cadre fixed top-[calc(3.75rem+env(safe-area-inset-top))] right-4 z-30 w-32 p-1 lg:w-56 ${home ? "lg:top-16 lg:left-[23.5rem]" : "lg:top-auto lg:right-6 lg:bottom-28"}`
       }
     >
-      <button type="button" onClick={() => setLarge(!large)} aria-label={large ? "Réduire l'image" : "Agrandir l'image"} className="block size-full">
+      <button type="button" onClick={() => (sight === "camera" ? void engine.vision(true) : setLarge(!large))} aria-label={large ? "Réduire l'image" : "Agrandir l'image"} className="block size-full">
         <video ref={video} autoPlay muted playsInline className={`size-full ${large ? "object-contain" : "max-h-44 object-cover"} ${sight === "camera" && facing === "user" ? "-scale-x-100" : ""}`} />
       </button>
       <figcaption className={`flex justify-end gap-1 ${large ? "absolute right-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))]" : "absolute right-1 bottom-1"}`}>

@@ -12,7 +12,9 @@ export function Hologram({ className = "relative", points = 5200 }: { className?
 
   useEffect(() => {
     const box = holder.current!;
-    const canvas = document.createElement("canvas");
+    // In the floating window, the page behind may be asleep: this one keeps the time.
+    const view = (box.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+    const canvas = box.ownerDocument.createElement("canvas");
     canvas.className = "absolute inset-0 size-full";
     canvas.setAttribute("aria-hidden", "true");
     const body = Body.make(canvas, points);
@@ -27,8 +29,8 @@ export function Hologram({ className = "relative", points = 5200 }: { className?
     let last = performance.now();
     let frame = 0;
 
-    const resize = new ResizeObserver(([entry]) => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
+    const resize = new view.ResizeObserver(([entry]) => {
+      const dpr = Math.min(view.devicePixelRatio || 1, 2);
       const { width, height } = entry.contentRect;
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
@@ -37,7 +39,7 @@ export function Hologram({ className = "relative", points = 5200 }: { className?
     resize.observe(box);
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
+      frame = view.requestAnimationFrame(draw);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       time += dt;
@@ -56,9 +58,9 @@ export function Hologram({ className = "relative", points = 5200 }: { className?
       box.style.setProperty("--lueur", String(0.16 + 0.2 * pose.awake + 0.5 * pose.voice + 0.3 * pose.mic * pose.listen));
       box.style.setProperty("--chaleur", `${Math.round(pose.speak * 100)}%`);
     };
-    frame = requestAnimationFrame(draw);
+    frame = view.requestAnimationFrame(draw);
     return () => {
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
       resize.disconnect();
       canvas.remove();
       delete box.dataset.vivant;

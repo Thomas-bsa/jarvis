@@ -1,4 +1,5 @@
 import type { Facing } from "@/core/types";
+import { isPhone } from "./appareil";
 import { toBase64 } from "./audio";
 
 // What Delta sees: the camera, a shared screen, or a photo.
@@ -24,7 +25,16 @@ export class Eyes {
   /** Called when the owner stops the sharing from the browser itself. */
   onEnded: () => void = () => {};
 
-  async open(sight: Sight, facing: Facing = this.facing): Promise<void> {
+  /** A computer has one camera, and it looks at its owner. */
+  private side = (sight: Sight, wanted: Facing): Facing => (sight === "camera" && !isPhone() ? "user" : wanted);
+
+  /** Is this already what Delta sees? */
+  already(sight: Sight, wanted: Facing): boolean {
+    return this.sight === sight && sight === "camera" && this.facing === this.side(sight, wanted) && this.stream?.getVideoTracks()[0]?.readyState === "live";
+  }
+
+  async open(sight: Sight, wanted: Facing = this.facing): Promise<void> {
+    const facing = this.side(sight, wanted);
     // Phones lend one camera at a time: the old one must go first, or the new one fails.
     if (sight === "camera" && this.sight === "camera") this.close();
     const back = facing === "user" ? "user" : "environment";
@@ -43,6 +53,8 @@ export class Eyes {
     this.second = second;
     this.sight = sight;
     this.facing = facing === "both" && !second ? "environment" : facing;
+    // The screen already has a place for it.
+    this.attach(this.video, this.inset);
     stream.getVideoTracks()[0]?.addEventListener("ended", () => {
       if (this.stream !== stream) return;
       this.close();
