@@ -14,7 +14,9 @@ const PARTS: [string, string][] = [
   ["direct", "Conversation en direct"],
   ["horloge", "Horloge"],
   ["notifications", "Notifications"],
+  ["web", "Recherche sur le web"],
   ["agenda", "Google Agenda"],
+  ["courrier", "Gmail"],
   ["sante", "Google Health"],
 ];
 

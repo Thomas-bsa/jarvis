@@ -9,7 +9,7 @@ import { choice, no, oneOf, str, text, yes, type Tool } from "./kit";
 
 const failed = (what: string, e: unknown) => no(`${what} : ${(e as Error).message}`);
 
-const PLACES = ["site", "itineraire", "musique", "video", "raccourci", "mail", "sms", "appel"] as const;
+const PLACES = ["site", "itineraire", "musique", "video", "raccourci", "sms", "appel"] as const;
 
 /** Links the device can open, each with the words of its button. */
 function link(kind: (typeof PLACES)[number], target: string, body: string): { url: string; label: string } | null {
@@ -30,14 +30,6 @@ function link(kind: (typeof PLACES)[number], target: string, body: string): { ur
       return { url: `https://www.youtube.com/results?search_query=${q}`, label: "Voir la vidéo" };
     case "raccourci":
       return { url: `shortcuts://run-shortcut?name=${q}${body ? `&input=text&text=${encodeURIComponent(body)}` : ""}`, label: "Lancer le raccourci" };
-    case "mail": {
-      const [subject, ...rest] = body.split("\n");
-      const text = rest.join("\n").trim();
-      return {
-        url: `mailto:${/@/.test(target) ? target : ""}?subject=${encodeURIComponent(text ? subject : "")}&body=${encodeURIComponent(text || body)}`,
-        label: "Ouvrir dans Mail",
-      };
-    }
     case "sms":
       return { url: `sms:${number}${body ? `${number ? "&" : "?"}body=${encodeURIComponent(body)}` : ""}`, label: "Ouvrir le message" };
     case "appel":
@@ -113,11 +105,11 @@ export const worldTools: Tool[] = [
   },
   {
     name: "ouvrir",
-    about: "Prépare un bouton pour ouvrir une application : site, itinéraire, musique, vidéo, raccourci iPhone, brouillon de mail ou de SMS, appel. La personne n'a plus qu'à le toucher.",
+    about: "Prépare un bouton pour ouvrir une application : site, itinéraire, musique, vidéo, raccourci iPhone, brouillon de SMS, appel. La personne n'a plus qu'à le toucher.",
     args: {
       quoi: choice(PLACES, "type"),
       cible: text("adresse, lieu, titre, nom du raccourci, destinataire ou numéro"),
-      texte: text("pour un mail : l'objet sur la première ligne, puis le message ; pour un SMS : le message"),
+      texte: text("pour un SMS : le message ; pour un raccourci : ce qu'il reçoit"),
     },
     required: ["quoi"],
     async run(args) {

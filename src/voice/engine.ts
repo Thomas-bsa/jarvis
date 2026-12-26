@@ -646,13 +646,17 @@ export class Engine {
   }
 
   /** The owner's last words, and Delta's just before: "yes" means nothing without its question. */
-  private exchange(): { dit: string | null; avant: string | null } {
+  private exchange(): { dit: string | null; avant: string | null; tour: string | null } {
     const { lines, interim } = this.state;
     const at = lines.findLastIndex((l) => l.who === "moi");
     const mine = lines[at];
     // An old "yes" is not good for something new.
     const fresh = mine && Date.now() - Math.max(mine.start, this.lastHeard) < 3 * 60000;
-    return { dit: interim || (fresh ? mine.text.trim() : null), avant: lines.findLast((l, i) => l.who === "delta" && (i < at || Boolean(interim)))?.text.trim() ?? null };
+    return {
+      dit: interim || (fresh ? mine.text.trim() : null),
+      tour: `${this.talk.id}:${mine?.id ?? 0}${interim ? "+" : ""}`,
+      avant: lines.findLast((l, i) => l.who === "delta" && (i < at || Boolean(interim)))?.text.trim() ?? null,
+    };
   }
 
   /** The owner answers with a finger what Delta has asked. */

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ENDINGS, type Ending } from "@/core/linking";
-import { plural } from "@/core/text";
+import { list, plural } from "@/core/text";
 import type { Profile } from "@/core/types";
 import { cutLink, eraseHealthData, saveKeys, sendEvents, showCalendar, syncNow, turnWing, writeIn } from "@/server/actions/google";
 import type { GoogleState } from "@/server/google/state";
@@ -34,7 +34,7 @@ export function Google({ google, ending, trial, speaks, onSpeaks }: GoogleProps)
     shown.current = steps;
   }, [steps]);
   return (
-    <Section id="google" title="Google" note="Delta lit et remplit ton Google Agenda, et suit ta santé avec Google Health. Rien ne passe par un autre service : le projet Google qui les relie n'appartient qu'à toi.">
+    <Section id="google" title="Google" note="Delta lit et remplit ton Google Agenda, lit et prépare ton courrier Gmail, et suit ta santé avec Google Health. Rien ne passe par un autre service : le projet Google qui les relie n'appartient qu'à toi.">
       {trial ? (
         <p className="max-w-prose">Tu es dans une version d&apos;essai. Google se reliera à l&apos;adresse définitive de Delta, après sa mise en ligne.</p>
       ) : (
@@ -72,9 +72,9 @@ function Assistant({ google, onDone }: { google: GoogleState; onDone: () => void
       </p>
       <ol className="space-y-6">
         <Step n={1} title="Crée le projet" link={`${CONSOLE}/projectcreate`}>
-          Ouvre la page avec le compte Google où se trouvent ton agenda et ta santé. Nom du projet : Delta. Puis « Créer », et attends quelques secondes.
+          Ouvre la page avec le compte Google où se trouvent ton agenda, ton courrier et ta santé. Nom du projet : Delta. Puis « Créer », et attends quelques secondes.
         </Step>
-        <Step n={2} title="Allume l'agenda et la santé" link={`${CONSOLE}/flows/enableapi?apiid=calendar-json.googleapis.com,health.googleapis.com`}>
+        <Step n={2} title="Allume l'agenda, le courrier et la santé" link={`${CONSOLE}/flows/enableapi?apiid=calendar-json.googleapis.com,gmail.googleapis.com,health.googleapis.com`}>
           Choisis le projet Delta, puis « Suivant » et « Activer ».
         </Step>
         <Step n={3} title="Présente Delta à Google" link={`${CONSOLE}/auth/overview`}>
@@ -191,6 +191,8 @@ function Trouble() {
 
 // ---------- The account ----------
 
+const NAMES = { agenda: "ton agenda", courrier: "ton courrier", sante: "ta santé" };
+
 /** A plain link: it leaves for Google, and nothing must fetch it in advance. */
 function Leave({ wings, tone = "plein", children }: { wings: string[]; tone?: "plein" | "calme"; children: React.ReactNode }) {
   return (
@@ -205,15 +207,19 @@ function Leave({ wings, tone = "plein", children }: { wings: string[]; tone?: "p
 
 const SPEAKS = "Dans vos conversations et ses messages. Avec une clé Gemini gratuite, Google peut relire ce qui lui est envoyé : éteins ce réglage si cela te gêne, tes courbes restent.";
 
+const MAIL = "Delta lit et cherche dans Gmail, prépare tes messages, et n'envoie rien sans ton oui.";
+
 function Ready({ speaks, onSpeaks }: Pick<GoogleProps, "speaks" | "onSpeaks">) {
   const [agenda, setAgenda] = useState(true);
+  const [courrier, setCourrier] = useState(true);
   const [sante, setSante] = useState(true);
-  const wings = [agenda && "agenda", sante && "sante"].filter((w) => w !== false);
+  const wings = [agenda && "agenda", courrier && "courrier", sante && "sante"].filter((w) => w !== false);
   return (
     <div className="space-y-5">
       <Light on={false}>Clés enregistrées. Il reste à relier ton compte</Light>
       <div className="divide-y divide-trait border-y border-trait">
         <Switch label="Mon agenda" hint="Delta lit tes rendez-vous, en ajoute, les déplace et les supprime quand tu le demandes." checked={agenda} onChange={setAgenda} />
+        <Switch label="Mon courrier" hint={MAIL} checked={courrier} onChange={setCourrier} />
         <Switch label="Ma santé" hint="Sommeil, pas, cœur, sport et poids, en lecture seule." checked={sante} onChange={setSante} />
         {sante && <Switch label="Delta peut parler de ma santé" hint={SPEAKS} checked={speaks} onChange={onSpeaks} />}
       </div>
@@ -227,8 +233,8 @@ function Ready({ speaks, onSpeaks }: Pick<GoogleProps, "speaks" | "onSpeaks">) {
 
 function Linked({ google, link, speaks, onSpeaks }: { google: GoogleState; link: NonNullable<GoogleState["link"]> } & Pick<GoogleProps, "speaks" | "onSpeaks">) {
   const { run, busy, error } = useAct();
-  const wings = [link.agenda && "agenda", link.sante && "sante"].filter((w) => w !== false);
-  const again = wings.length ? wings : ["agenda", "sante"];
+  const wings = [link.agenda && "agenda", link.courrier && "courrier", link.sante && "sante"].filter((w) => w !== false);
+  const again = wings.length ? wings : ["agenda", "courrier", "sante"];
   return (
     <div className="space-y-8">
       <div>
@@ -244,7 +250,7 @@ function Linked({ google, link, speaks, onSpeaks }: { google: GoogleState; link:
         {link.cut && <p className="mt-2 max-w-prose text-[0.9375rem] text-braise">{link.cut} Relie ton compte de nouveau : deux appuis suffisent.</p>}
         {!link.cut && link.missing.length > 0 && (
           <p className="mt-2 max-w-prose text-[0.9375rem] text-braise">
-            Une case est restée vide chez Google pour {link.missing.map((w) => (w === "agenda" ? "ton agenda" : "ta santé")).join(" et ")}. Relie de nouveau ton compte et coche-les toutes.
+            Une case est restée vide chez Google pour {list(link.missing.map((w) => NAMES[w]))}. Relie de nouveau ton compte et coche-les toutes.
           </p>
         )}
         {!link.cut && link.ends !== null && (
@@ -255,7 +261,37 @@ function Linked({ google, link, speaks, onSpeaks }: { google: GoogleState; link:
         <Problem>{error}</Problem>
       </div>
       {!link.cut && <Agenda google={google} on={link.agenda} />}
+      {!link.cut && <Mail on={link.courrier} open={link.mail} wings={wings} />}
       {!link.cut && <Health health={google.health} on={link.sante} speaks={speaks} onSpeaks={onSpeaks} />}
+    </div>
+  );
+}
+
+/** Whoever linked their account before Gmail existed here has to pass by Google once more. */
+function Mail({ on, open, wings }: { on: boolean; open: boolean; wings: string[] }) {
+  const { run, error } = useAct();
+  return (
+    <div>
+      {open ? (
+        <Switch label="Gmail" hint={MAIL} checked={on} onChange={(x) => run(() => turnWing("courrier", x))} />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div className="max-w-prose">
+            <p>Gmail</p>
+            <p className="text-sm text-brume">
+              {MAIL} Active d&apos;abord{" "}
+              <a href={`${CONSOLE}/flows/enableapi?apiid=gmail.googleapis.com`} target="_blank" rel="noreferrer" className="text-glace hover:underline">
+                Gmail dans ton projet Google
+              </a>
+              , puis relie ton compte de nouveau.
+            </p>
+          </div>
+          <Leave wings={[...new Set([...wings, "courrier"])]} tone="calme">
+            Ajouter Gmail
+          </Leave>
+        </div>
+      )}
+      <Problem>{error}</Problem>
     </div>
   );
 }

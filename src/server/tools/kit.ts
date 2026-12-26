@@ -18,6 +18,8 @@ export interface ToolContext {
   said?: string | null;
   /** What Delta had said just before: a "yes" answers it. */
   asked?: string | null;
+  /** Changes each time the owner says something new. */
+  turn?: string | null;
   /** The owner touched the button: no need to ask. */
   sure?: boolean;
   /** From where Delta is being talked to. */

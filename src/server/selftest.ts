@@ -11,14 +11,16 @@ import { clockRunning } from "./readiness";
 import { calendarList, isShown, readRange as readGoogle } from "./google/calendar";
 import { healthBetween, syncHealth } from "./google/health";
 import { GoogleError, getLink, has, type Wing } from "./google/link";
+import { findMails } from "./google/mail";
 import { clockInstalled } from "./horloge";
 import { openTicket, rememberAttempts } from "./live";
+import { searchWeb } from "./sources/search";
 import { speak } from "./speech";
 import { digestPending, worthKeeping } from "./talks";
 
 // "Delta, are you all right?" Each part is tried for real, and says in plain words what is wrong.
 
-export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "agenda", "sante"] as const;
+export const STEPS = ["base", "memoire", "cle", "pensee", "voix", "direct", "horloge", "notifications", "web", "agenda", "courrier", "sante"] as const;
 export type Step = (typeof STEPS)[number];
 export interface Check {
   ok: boolean;
@@ -59,7 +61,14 @@ export async function check(step: Step, profile: Profile): Promise<Check> {
           ? { ok: true, say: "L'horloge bat : rappels et protocoles partiront à l'heure" }
           : { ok: false, say: installed ? "Installée, mais elle n'a pas encore frappé (attends une minute ou deux)" : "Pas encore activée : les rappels ne sonneront pas" };
       }
+      case "web": {
+        const found = await searchWeb("capitale de la France", profile, 20000);
+        return found.sources.length
+          ? { ok: true, say: `${plural(found.sources.length, "page trouvée", "pages trouvées")} en ${ms()}${found.text ? "" : ", par un moteur de secours"}` }
+          : { ok: false, say: "Aucun moteur de recherche n'a répondu. Réessaie dans un instant." };
+      }
       case "agenda":
+      case "courrier":
       case "sante":
         return await tryGoogle(step, profile);
       case "notifications": {
@@ -85,6 +94,10 @@ async function tryGoogle(wing: Wing, profile: Profile): Promise<Check> {
     const { items, silent } = await readGoogle(link, day, addDays(day, 6), profile.city.tz);
     if (silent.length) return { ok: false, say: `Illisible pour le moment : ${silent.join(", ")}` };
     return { ok: true, say: `${plural(list.filter((c) => isShown(c, link)).length, "agenda lu", "agendas lus")} en ${Date.now() - start} ms, ${plural(items.length, "rendez-vous", "rendez-vous")} d'ici une semaine` };
+  }
+  if (wing === "courrier") {
+    const unread = await findMails("is:unread in:inbox -category:promotions -category:social", 10, profile.city.tz);
+    return { ok: true, say: `Boîte lue en ${Date.now() - start} ms, ${unread.length > 9 ? "dix messages non lus ou plus" : plural(unread.length, "message non lu", "messages non lus")}` };
   }
   const state = await syncHealth(profile);
   if (state.trouble) return { ok: false, say: state.trouble };

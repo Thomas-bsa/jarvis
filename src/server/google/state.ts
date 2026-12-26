@@ -5,7 +5,7 @@ import { isTwin } from "../agenda";
 import { db } from "../db";
 import { calendarList, isShown, targetOf } from "./calendar";
 import { healthState } from "./health";
-import { getClient, getLink, has, missing, returnAddress, type GoogleError } from "./link";
+import { WINGS, getClient, getLink, has, missing, returnAddress, type GoogleError, type Wing } from "./link";
 
 // Everything the settings show about Google, already in words.
 
@@ -19,12 +19,15 @@ export interface GoogleState {
     /** "aujourd'hui", or "depuis le jeudi 12 novembre". */
     since: string;
     agenda: boolean;
+    courrier: boolean;
     sante: boolean;
     cut: string | null;
     /** Days left when the project was not published. */
     ends: number | null;
+    /** Google has already let Delta into the mailbox. */
+    mail: boolean;
     /** What was left unticked on Google's page. */
-    missing: ("agenda" | "sante")[];
+    missing: Wing[];
   } | null;
   calendars: { id: string; name: string; main: boolean; writable: boolean; shown: boolean }[];
   /** Calendar where new events go, or "delta". */
@@ -61,10 +64,12 @@ export async function googleState(profile: Profile, site: string): Promise<Googl
       ? {
           since: since === dayOf(current) ? "aujourd'hui" : `depuis le ${longDay(since, dayOf(current))}`,
           agenda: link.agenda,
+          courrier: link.courrier,
           sante: link.sante,
           cut: link.cut,
           ends: left,
-          missing: (["agenda", "sante"] as const).filter((w) => missing(link, w).length),
+          mail: link.granted.some((s) => s.startsWith("gmail.")),
+          missing: WINGS.filter((w) => missing(link, w).length),
         }
       : null,
     calendars: list.map((c) => ({ id: c.id, name: c.name, main: c.main, writable: c.writable, shown: isShown(c, link) })),

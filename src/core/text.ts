@@ -50,11 +50,25 @@ export function clip(s: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", laquo: "«", raquo: "»", hellip: "…", rsquo: "’", eacute: "é", egrave: "è", agrave: "à" };
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›",
+  hellip: "…", rsquo: "’", lsquo: "‘", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„", ndash: "–", mdash: "—", bull: "•", middot: "·",
+  euro: "€", pound: "£", yen: "¥", cent: "¢", copy: "©", reg: "®", trade: "™", deg: "°", micro: "µ", times: "×", divide: "÷", plusmn: "±",
+  frac12: "½", frac14: "¼", frac34: "¾", sup2: "²", sup3: "³", ordm: "º", ordf: "ª", sect: "§", para: "¶", larr: "←", rarr: "→", infin: "∞", ne: "≠", le: "≤", ge: "≥",
+  szlig: "ß", oelig: "œ", OElig: "Œ", aelig: "æ", AElig: "Æ", oslash: "ø", Oslash: "Ø", iexcl: "¡", iquest: "¿", shy: "", zwnj: "", zwj: "",
+};
+/** é, è, ê, ë, ñ, ã, å, ç: a letter, then the name of its accent. */
+const ACCENTS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", ring: "\u030a", cedil: "\u0327" };
+const character = (code: number) => (code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "");
+
 export const entities = (s: string) =>
-  s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (all, dec, hex, name) =>
-    dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : (ENTITIES[name] ?? all)
-  );
+  s.replace(/&(?:#(\d{1,8})|#x([0-9a-f]{1,8})|(\w{2,8}));/gi, (all, dec, hex, name) => {
+    if (dec) return character(Number(dec));
+    if (hex) return character(parseInt(hex, 16));
+    if (Object.hasOwn(ENTITIES, name)) return ENTITIES[name];
+    const [, letter, accent] = /^([a-z])(\w+)$/i.exec(name) ?? [];
+    return accent && Object.hasOwn(ACCENTS, accent) ? (letter + ACCENTS[accent]).normalize("NFC") : all;
+  });
 
 /** Readable lines out of a little HTML, as in the notes of Google Agenda. */
 export const plain = (html: string) =>

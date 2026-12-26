@@ -34,7 +34,7 @@ export interface Kinds {
   /** What Delta did, for the owner to read. */
   log: Trace;
   /** What waits for the owner's word: a message to send, something to erase. */
-  held: { tool: string; args: Record<string, unknown>; what: string; until: number; said: string; place: Place };
+  held: { tool: string; args: Record<string, unknown>; what: string; until: number; said: string; turn?: string | null; place: Place };
   /** One document a month, named after it. */
   health: { days: HealthDays };
   device: { subscription: { endpoint: string; keys: { p256dh: string; auth: string } }; label: string };

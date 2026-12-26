@@ -5,13 +5,14 @@ import { GoogleError, accessToken, host } from "./link";
 
 const SERVICES = {
   agenda: { base: () => `${host("www.googleapis.com")}/calendar/v3`, name: "Google Calendar API", id: "calendar-json.googleapis.com", box: "ton agenda" },
+  courrier: { base: () => `${host("gmail.googleapis.com")}/gmail/v1`, name: "Gmail API", id: "gmail.googleapis.com", box: "ton courrier" },
   sante: { base: () => `${host("health.googleapis.com")}/v4`, name: "Google Health API", id: "health.googleapis.com", box: "ta santé" },
 } as const;
 export type Service = keyof typeof SERVICES;
 
 interface Options {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
-  query?: Record<string, string | number | boolean | undefined>;
+  query?: Record<string, string | number | boolean | string[] | undefined>;
   body?: unknown;
   timeout?: number;
   /** A question asked with POST: it changes nothing, so it can be asked again. */
@@ -19,7 +20,7 @@ interface Options {
 }
 
 export async function google<T>(service: Service, path: string, { method = "GET", query = {}, body, timeout = 9000, harmless = method === "GET" }: Options = {}): Promise<T> {
-  const params = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])));
+  const params = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : Array.isArray(v) ? v.map((x) => [k, x]) : [[k, String(v)]])));
   const url = `${SERVICES[service].base()}/${path}${params.size ? `?${params}` : ""}`;
   let token = await accessToken();
   for (let turn = 0; ; turn++) {

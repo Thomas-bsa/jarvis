@@ -8,11 +8,12 @@ import { notify } from "../push";
 // so nobody else stands between the two. The keys stay in the database; the browser never
 // sees them, and the export leaves them out.
 
-export const WINGS = ["agenda", "sante"] as const;
+export const WINGS = ["agenda", "courrier", "sante"] as const;
 export type Wing = (typeof WINGS)[number];
 
 const SCOPES: Record<Wing, string[]> = {
   agenda: ["calendar.events", "calendar.calendarlist.readonly"],
+  courrier: ["gmail.readonly", "gmail.compose"],
   sante: ["googlehealth.sleep.readonly", "googlehealth.activity_and_fitness.readonly", "googlehealth.health_metrics_and_measurements.readonly"],
 };
 const PREFIX = "https://www.googleapis.com/auth/";
@@ -22,6 +23,7 @@ export interface GoogleLink {
   since: string | null;
   /** What the owner wants to use. */
   agenda: boolean;
+  courrier: boolean;
   sante: boolean;
   /** What Google really allowed: a box can be left unticked. */
   granted: string[];
@@ -42,6 +44,7 @@ export function completeLink(raw: Record<string, unknown> | null | undefined): G
   return {
     since: r.since ?? null,
     agenda: r.agenda ?? false,
+    courrier: r.courrier ?? false,
     sante: r.sante ?? false,
     granted: r.granted ?? [],
     choice: r.choice ?? {},
@@ -177,6 +180,7 @@ export async function finishLink({ code, state, error }: { code: string | null; 
     await changeLink({
       since: new Date().toISOString(),
       agenda: wings.includes("agenda"),
+      courrier: wings.includes("courrier"),
       sante: wings.includes("sante"),
       granted,
       cut: null,

@@ -10,13 +10,14 @@ import { documentTools } from "./documents";
 import { healthTools } from "./health";
 import { no, type Args, type Tool, type ToolContext } from "./kit";
 import { listTools } from "./lists";
+import { mailTools } from "./mail";
 import { memoryTools } from "./memory";
 import { mindTools } from "./mind";
 import { protocolTools } from "./protocols";
 import { webTools } from "./web";
 import { worldTools } from "./world";
 
-export const TOOLS: Tool[] = [...agendaTools, ...listTools, ...memoryTools, ...documentTools, ...healthTools, ...worldTools, ...webTools, ...mindTools, ...protocolTools, ...deviceTools];
+export const TOOLS: Tool[] = [...agendaTools, ...mailTools, ...listTools, ...memoryTools, ...documentTools, ...healthTools, ...worldTools, ...webTools, ...mindTools, ...protocolTools, ...deviceTools];
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Tools that work while Delta keeps talking. */
