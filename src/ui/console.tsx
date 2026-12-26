@@ -102,7 +102,7 @@ function Heart({ awake, small, speakLabel, children }: { awake: boolean; small: 
         {children}
         <Hologram className={`absolute inset-[13%] ${small ? "max-lg:inset-0" : ""}`} />
         {!awake && (
-          <span className="absolute inset-x-0 bottom-[19%] text-center text-[0.8125rem] text-brume transition-colors group-hover:text-encre max-lg:hidden">
+          <span className="absolute inset-x-0 bottom-[15%] text-center text-[0.8125rem] text-brume transition-colors group-hover:text-encre max-lg:hidden">
             {speakLabel}
           </span>
         )}

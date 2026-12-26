@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/core/types";
-import type { Timer } from "@/voice/engine";
+import type { Phrase, Timer } from "@/voice/engine";
 import { EngineHost, engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { Delta, Icon, type IconName } from "./icons";
@@ -13,6 +13,7 @@ import { DropZone } from "./papers";
 import "./settings/device"; // catches the browser's offer to install the application
 import { StateLine } from "./talk";
 import { Floating } from "./floating";
+import { Tint } from "./tint";
 import { Vision } from "./vision";
 
 // What surrounds every page: the way around, and everything that must stay in sight
@@ -31,14 +32,15 @@ const PLACES: Place[] = [
   { href: "/reglages", label: "Réglages", icon: "reglages" },
 ];
 
-export function Shell({ profile, health, children }: { profile: Profile; health: boolean; children: React.ReactNode }) {
+export function Shell({ profile, health, phrases, children }: { profile: Profile; health: boolean; phrases: Phrase[]; children: React.ReactNode }) {
   const path = usePathname();
   const awake = useEngine((s) => s.phase !== "veille");
   const vision = useEngine((s) => s.vision);
   const home = path === "/";
   return (
     <>
-      <EngineHost profile={profile} />
+      <Tint colour={profile.look.colour} />
+      <EngineHost profile={profile} phrases={phrases} />
       {/* Behind the camera, nothing can be touched. */}
       <div className="lg:pl-20" inert={vision}>
         <Rail path={path} places={health ? [PLACES[0], HEALTH, ...PLACES.slice(1)] : PLACES} />
@@ -48,7 +50,7 @@ export function Shell({ profile, health, children }: { profile: Profile; health:
         {!(home && awake) && <Dock path={path} />}
       </div>
       <Vision profile={profile} />
-      <Floating tone={profile.tone} />
+      <Floating profile={profile} />
       <Running />
       <Notice />
       <DropZone />
@@ -104,7 +106,7 @@ function Dock({ path }: { path: string }) {
             aria-label="Parler à Delta"
             onPointerDown={() => engine.prepare()}
             onClick={() => engine.toggle()}
-            className="-mt-5 grid size-16 place-items-center rounded-full border border-glace/50 bg-nuit-2 text-glace shadow-[0_0_32px_-6px_rgb(156_220_255/0.45)] active:scale-95"
+            className="-mt-5 grid size-16 place-items-center rounded-full border border-glace/50 bg-nuit-2 text-glace shadow-[0_0_32px_-6px_color-mix(in_oklab,var(--color-glace)_45%,transparent)] active:scale-95"
           >
             <Delta className="size-7 -translate-y-0.5" />
           </button>

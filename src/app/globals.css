@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /* Delta is an instrument in the dark. Two colours carry meaning everywhere:
-   ice is the owner (their words, their day, listening), amber is Delta's voice. */
+   ice is the owner (their words, their day, listening), amber is Delta's voice.
+   The owner may choose another one: see src/core/look.ts. */
 @theme {
   --color-nuit: #05070b;
   --color-nuit-2: #0a0e15;
@@ -35,6 +36,12 @@
   --animate-mot: mot 0.5s var(--ease-doux) both;
   --animate-monter: monter 0.45s var(--ease-doux) both;
   --animate-pouls: pouls 2.4s ease-in-out infinite;
+}
+
+/* Light around the hologram. */
+:root {
+  --halo: rgb(108 196 255);
+  --halo-voix: rgb(255 176 96);
 }
 
 @keyframes mot {
@@ -90,7 +97,7 @@
     text-wrap: pretty;
   }
   ::selection {
-    background: rgb(156 220 255 / 0.28);
+    background: color-mix(in oklab, var(--color-glace) 28%, transparent);
   }
   :focus-visible {
     outline: 2px solid var(--color-glace);

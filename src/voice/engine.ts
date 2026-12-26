@@ -1,8 +1,9 @@
-import { PAGES, instant, type Order } from "@/core/instant";
+import { PAGES, instant, sameWords, type Order } from "@/core/instant";
 import { UNREACHED } from "@/core/lines";
+import { DEFAULT_LOOK } from "@/core/look";
 import { scrub } from "@/core/secrets";
 import { clock, dayOf, hourOf, longDay, now as nowIn } from "@/core/time";
-import type { Effect, Line, LiveTicket, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
+import type { Effect, Line, LiveTicket, Look, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { Torch, battery, batteryWords, deviceState, fullScreen, savePicture } from "./appareil";
 import { AudioDesk, readWav, type Slice } from "./audio";
 import { Notebook } from "./carnet";
@@ -81,8 +82,15 @@ export interface WakeOptions {
   shown?: string;
 }
 
+/** "je rentre" starts the protocol "Retour". */
+export interface Phrase {
+  phrase: string;
+  protocol: string;
+}
+
 interface Setup {
   profile: Profile;
+  phrases: Phrase[];
   /** Reload the data on screen. */
   refresh(): void;
   navigate(path: string): void;
@@ -204,6 +212,10 @@ export class Engine {
   private get profile(): Profile {
     return this.setup!.profile;
   }
+  /** Its colour and its shape. Before the owner is known: those of its birth. */
+  get look(): Look {
+    return this.setup?.profile.look ?? DEFAULT_LOOK;
+  }
   private get state() {
     return this.store.get();
   }
@@ -239,7 +251,7 @@ export class Engine {
 
   async wake(options: WakeOptions = {}): Promise<void> {
     if (this.awake) {
-      if (options.photo) this.look(options.photo);
+      if (options.photo) this.lookAt(options.photo);
       if (options.say) this.say(options.say, options.hidden, options.shown);
       return;
     }
@@ -850,8 +862,19 @@ export class Engine {
     this.show({ kind: "geste", title: "Un geste suffit", why, label, effect });
   }
 
-  /** An order that needs nobody: true when it was one. `aloud` when the owner may be far from the screen. */
+  /**
+   * An order that needs nobody, or the phrase of a protocol: true when it was one.
+   * `aloud` when the owner may be far from the screen.
+   */
   order(text: string, aloud = false): boolean {
+    // The owner's own words come before the device's: "bonne nuit" may be a protocol.
+    const start = this.setup?.phrases.find((p) => sameWords(p.phrase, text));
+    if (start) {
+      const say = `Lance le protocole « ${start.protocol} ».`;
+      if (aloud) void this.wake({ say, shown: text.trim() });
+      else this.say(say, false, text.trim());
+      return true;
+    }
     const order = instant(text);
     if (!order) return false;
     if (aloud) this.audio.unlock();
@@ -913,6 +936,9 @@ export class Engine {
         return "";
       case "vision":
         void this.vision(o.on);
+        return "";
+      case "photo":
+        void this.keepPicture();
         return "";
       case "couleur":
         return setting("couleur", o.colour, "Et voilà.");
@@ -1028,7 +1054,7 @@ export class Engine {
     return this.photo && Date.now() - this.photo.at < 15 * 60000 ? this.photo.jpeg : null;
   }
 
-  private look(jpeg: string) {
+  private lookAt(jpeg: string) {
     this.photo = { jpeg, at: Date.now() };
     this.line?.see(jpeg);
   }

@@ -29,7 +29,7 @@ export function Papers({ papers, search, today }: { papers: KnownPaper[]; search
       <FileInput input={file} />
       {!papers.length &&
         (search ? (
-          <Nothing>Rien ne correspond à « {search} ».</Nothing>
+          <Nothing>Rien ne correspond à « {search} ».</Nothing>
         ) : (
           <Nothing>Aucun document. Confie à Delta un contrat, un cours, une facture ou un tableau (PDF, Word, Excel, PowerPoint, texte), puis pose-lui tes questions. Sur un ordinateur, dépose simplement le fichier sur la page.</Nothing>
         ))}
@@ -81,7 +81,7 @@ function PaperView({ paper, onClose }: { paper: KnownPaper; onClose: () => void 
         className="mt-5 flex items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void engine.wake({ say: `D'après le document « ${paper.name} » : ${question.trim() || "fais-m'en un résumé."}`, quiet: true });
+          void engine.wake({ say: `D'après le document « ${paper.name} » : ${question.trim() || "fais-m'en un résumé."}`, quiet: true });
           router.push("/");
         }}
       >

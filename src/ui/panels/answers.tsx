@@ -194,7 +194,7 @@ export function Mail({ panel, today }: Of<"mail"> & { today: string }) {
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button icon="crayon" onClick={() => engine.say(`Prépare une réponse au message « ${m.subject} » de ${m.from}.`)}>
+        <Button icon="crayon" onClick={() => engine.say(`Prépare une réponse au message « ${m.subject} » de ${m.from}.`)}>
           Répondre avec Delta
         </Button>
         <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 px-2 text-sm text-brume hover:text-encre">

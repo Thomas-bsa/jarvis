@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { Profile } from "@/core/types";
-import { engine, type EngineState } from "@/voice/engine";
+import { engine, type EngineState, type Phrase } from "@/voice/engine";
 import { useStore } from "@/voice/store";
 
 export { engine };
@@ -17,14 +17,14 @@ export const isTyping = (target: EventTarget | null) =>
 const STALE = 5 * 60 * 1000;
 
 /** Plugs the conversation into the application: one instance, present on every page. */
-export function EngineHost({ profile }: { profile: Profile }) {
+export function EngineHost({ profile, phrases }: { profile: Profile; phrases: Phrase[] }) {
   const router = useRouter();
   const path = usePathname();
   const fresh = useRef(0);
 
   useEffect(() => {
-    engine.configure({ profile, refresh: () => router.refresh(), navigate: (to) => router.push(to) });
-  }, [profile, router]);
+    engine.configure({ profile, phrases, refresh: () => router.refresh(), navigate: (to) => router.push(to) });
+  }, [profile, phrases, router]);
 
   useEffect(() => {
     fresh.current = Date.now();

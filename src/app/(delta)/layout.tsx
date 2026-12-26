@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/server/auth";
-import { databaseMissing } from "@/server/db";
+import { databaseMissing, db } from "@/server/db";
 import { getLink, has } from "@/server/google/link";
 import { getProfile } from "@/server/profile";
 import { Shell } from "@/ui/shell";
@@ -12,10 +12,12 @@ export default async function DeltaLayout({ children }: { children: React.ReactN
   await requireOwner();
   const profile = await getProfile();
   if (!profile.born) redirect("/naissance");
-  // In the bar as soon as Google Health is linked.
-  const health = has(await getLink(), "sante");
+  const [link, protocols] = await Promise.all([getLink(), db.all("protocol", { omit: ["instruction"] })]);
+  // Said or written, these start a protocol: the device must know them.
+  const phrases = protocols.flatMap((p) => (p.phrase ? [{ phrase: p.phrase, protocol: p.name }] : []));
   return (
-    <Shell profile={profile} health={health}>
+    // Health is in the bar as soon as Google Health is linked.
+    <Shell profile={profile} health={has(link, "sante")} phrases={phrases}>
       {children}
     </Shell>
   );

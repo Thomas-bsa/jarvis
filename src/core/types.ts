@@ -32,6 +32,10 @@ export const COLOURS = ["glace", "ambre", "rubis", "emeraude", "amethyste", "ros
 export type Colour = (typeof COLOURS)[number];
 export const SHAPES = ["delta", "orbe", "visage"] as const;
 export type Shape = (typeof SHAPES)[number];
+export interface Look {
+  colour: Colour;
+  shape: Shape;
+}
 
 export interface Profile {
   born: boolean;
@@ -59,7 +63,7 @@ export interface Profile {
   focus: boolean;
   /** Always French, or the language in which Delta is spoken to. */
   tongue: "fr" | "auto";
-  look: { colour: Colour; shape: Shape };
+  look: Look;
   /** Once the owner's voice is known, leave the others unanswered. */
   onlyMe: boolean;
 }

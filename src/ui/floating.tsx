@@ -8,6 +8,7 @@ import { engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { IconButton } from "./kit";
 import { StateLine } from "./talk";
+import { Tint } from "./tint";
 
 // Delta in a small window that stays above the other applications, on a computer.
 
@@ -33,7 +34,7 @@ function dress(w: Window) {
   }
 }
 
-export function Floating({ tone }: { tone: Profile["tone"] }) {
+export function Floating({ profile }: { profile: Profile }) {
   const w = useEngine((s) => s.floating);
   const [ready, setReady] = useState<Window | null>(null);
   const vision = useEngine((s) => s.vision);
@@ -59,7 +60,14 @@ export function Floating({ tone }: { tone: Profile["tone"] }) {
     return () => set(null);
   }, [vision]);
 
-  return w && ready === w ? createPortal(<Small tone={tone} />, w.document.body) : null;
+  if (!w || ready !== w) return null;
+  return createPortal(
+    <>
+      <Tint colour={profile.look.colour} />
+      <Small tone={profile.tone} />
+    </>,
+    w.document.body
+  );
 }
 
 function Small({ tone }: { tone: Profile["tone"] }) {

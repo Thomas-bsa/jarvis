@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { instant, lengthIn, numberIn } from "@/core/instant";
+import { instant, lengthIn, numberIn, sameWords } from "@/core/instant";
 
 const yes = (said: string, wanted: Record<string, unknown>) => assert.deepEqual(instant(said), wanted, said);
 const no = (said: string) => assert.equal(instant(said), null, said);
@@ -41,6 +41,7 @@ test("ce que l'appareil fait seul", () => {
   yes("plein écran", { do: "plein-ecran", on: true });
   yes("quitte le plein écran", { do: "plein-ecran", on: false });
   yes("Ouvre le mode Vision", { do: "vision", on: true });
+  yes("Prends une photo", { do: "photo" });
   yes("Peux-tu activer le mode concentration ?", { do: "concentration", on: true });
   yes("Passe en rouge", { do: "couleur", colour: "rubis" });
   yes("deviens un visage", { do: "forme", shape: "visage" });
@@ -79,4 +80,12 @@ test("tout le reste est pour Delta", () => {
   no("Que sais-tu faire avec mes photos ?");
   no("Mets du rouge sur la liste");
   no("");
+});
+
+test("la phrase d'un protocole se reconnaît malgré la politesse et la ponctuation", () => {
+  assert.ok(sameWords("je rentre", "Delta, je rentre !"));
+  assert.ok(sameWords("Bonne nuit", "bonne nuit Delta"));
+  assert.ok(sameWords("je suis au travail", "Bon, je suis au travail."));
+  assert.ok(!sameWords("je rentre", "je rentre tard ce soir"));
+  assert.ok(!sameWords("", ""));
 });

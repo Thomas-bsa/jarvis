@@ -1,3 +1,4 @@
+import { DEFAULT_LOOK } from "./look";
 import type { City, Profile } from "./types";
 import { DEFAULT_VOICE } from "./voices";
 
@@ -20,7 +21,7 @@ export const DEFAULT_PROFILE: Profile = {
   warnBefore: 15,
   focus: false,
   tongue: "fr",
-  look: { colour: "glace", shape: "delta" },
+  look: DEFAULT_LOOK,
   onlyMe: false,
 };
 

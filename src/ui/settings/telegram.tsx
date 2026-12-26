@@ -85,7 +85,7 @@ function Plugged({ telegram, bot }: { telegram: TelegramState; bot: string }) {
           <div className="flex flex-wrap items-center gap-6">
             <QrCode text={telegram.pair} label="Lien vers ton robot Telegram" />
             <div className="max-w-sm space-y-2">
-              <p>Vise ce code avec ton téléphone, puis appuie sur « Démarrer » dans Telegram.</p>
+              <p>Vise ce code avec ton téléphone, puis appuie sur « Démarrer » dans Telegram.</p>
               <Outside href={telegram.pair}>Ou ouvre-le sur cet appareil</Outside>
               <p className="text-sm text-brume">Ce lien ne sert qu&apos;une fois, pendant un quart d&apos;heure. Il dit à Delta que c&apos;est toi.</p>
             </div>

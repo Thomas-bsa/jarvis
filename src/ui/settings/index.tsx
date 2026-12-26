@@ -18,6 +18,7 @@ import { Calendars, type LinkedCalendar } from "./calendars";
 import { Google } from "./google";
 import { Installation } from "./installation";
 import { Privacy } from "./privacy";
+import { LookChoice } from "./look";
 import { SelfTest } from "./selftest";
 import { Telegram } from "./telegram";
 import { VoiceChoice } from "./voice-choice";
@@ -38,6 +39,7 @@ const PLACES: [string, string][] = [
   ["toi", "Toi"],
   ["voix", "Voix"],
   ["caractere", "Caractère"],
+  ["apparence", "Apparence"],
   ["conversation", "Conversation"],
   ["rappels", "Rappels"],
   ["google", "Google"],
@@ -116,6 +118,7 @@ export function SettingsPage({ profile, calendars, google, ending, telegram, clo
 
           <Section id="voix" title="Voix" note="Le changement s'entend dès la prochaine conversation. Tu peux aussi le demander à Delta : « Prends une voix plus grave ».">
             <VoiceChoice value={p.voice} name={p.callMe || p.name} tone={p.tone} onChange={(voice) => change({ voice })} />
+            <Volume />
           </Section>
 
           <Section id="caractere" title="Caractère">
@@ -124,6 +127,30 @@ export function SettingsPage({ profile, calendars, google, ending, telegram, clo
               <Trait label="Franchise" low="tout en douceur" high="sans détour" value={p.traits.candour} onSave={(candour) => change({ traits: { ...p.traits, candour } })} />
               <Trait label="Concision" low="prend son temps" high="va droit au but" value={p.traits.brevity} onSave={(brevity) => change({ traits: { ...p.traits, brevity } })} />
             </div>
+            <div className="mt-8 border-y border-trait">
+              <Switch
+                label="Mode concentration"
+                hint="Pour un esprit qui se disperse : la prochaine chose à faire d'abord, une petite étape à la fois, et un rappel de ce qui était en cours. Tu peux aussi dire « Mode concentration »."
+                checked={p.focus}
+                onChange={(focus) => change({ focus })}
+              />
+            </div>
+            <div className="mt-6 max-w-md">
+              <Choice
+                label="Delta parle"
+                value={p.tongue}
+                options={[
+                  { value: "fr", label: "toujours français" },
+                  { value: "auto", label: "ma langue du moment" },
+                ]}
+                onChange={(tongue) => change({ tongue })}
+              />
+              <p className="mt-2 text-sm text-brume">Dans les deux cas, demande « Sers d&apos;interprète avec cette personne qui parle espagnol » : Delta redit chaque phrase dans l&apos;autre langue, jusqu&apos;à « Fin de la traduction ».</p>
+            </div>
+          </Section>
+
+          <Section id="apparence" title="Apparence">
+            <LookChoice value={p.look} onChange={(look) => change({ look })} />
           </Section>
 
           <Section id="conversation" title="Conversation">
@@ -202,6 +229,20 @@ function Trait({ label, low, high, value, onSave }: { label: string; low: string
         <span>{low}</span>
         <span>{high}</span>
       </span>
+    </label>
+  );
+}
+
+/** Kept on this device: a phone in a pocket and a computer on a desk do not need the same. */
+function Volume() {
+  const volume = useEngine((s) => s.volume);
+  return (
+    <label className="mt-8 block max-w-md">
+      <span className="flex justify-between">
+        Volume de sa voix, sur cet appareil
+        <span className="releve pt-1 text-brume">{volume} %</span>
+      </span>
+      <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => engine.setVolume(Number(e.target.value))} className="mt-2 w-full" />
     </label>
   );
 }

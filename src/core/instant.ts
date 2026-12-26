@@ -17,6 +17,7 @@ export type Order =
   | { do: "plein-ecran"; on: boolean }
   | { do: "page"; page: PageName }
   | { do: "vision"; on: boolean }
+  | { do: "photo" }
   | { do: "couleur"; colour: Colour }
   | { do: "forme"; shape: Shape }
   | { do: "concentration"; on: boolean }
@@ -96,6 +97,9 @@ const bare = (said: string) => {
   return t;
 };
 
+/** The same order, whatever the politeness, the accents and the punctuation. */
+export const sameWords = (a: string, b: string) => Boolean(a.trim()) && bare(a) === bare(b);
+
 const ON = "(?:allume[rsz]?|active[rsz]?|ouvre[rsz]?|ouvrir|mets?|mettez|mettre|lance[rsz]?|demarre[rsz]?|passe[rsz]?(?: en| au)?|affiche[rsz]?)";
 const OFF = "(?:eteins|eteindre|eteignez|desactive[rsz]?|coupe[rsz]?|ferme[rsz]?|quitte[rsz]?|sors(?: du| de)?|enleve[rsz]?|arrete[rsz]?)";
 const the = "(?:l |le |la |les |ma |mon |mes |du |de la |de l |en |au )?";
@@ -149,6 +153,8 @@ export function instant(said: string): Order | null {
 
   if (is(t, `(?:${ON} )?${the}(?:mode )?vision`)) return { do: "vision", on: true };
   if (is(t, `${OFF} ${the}(?:mode )?vision`)) return { do: "vision", on: false };
+
+  if (is(t, "(?:prends?|prenez|prendre|fais|enregistre[rz]?|garde[rz]?) (?:une |la |cette |en )?photo(?: de (?:ca|cela|ceci))?|photo")) return { do: "photo" };
 
   if (is(t, `(?:${ON} )?${the}(?:mode )?(?:concentration|focus|tdah)`)) return { do: "concentration", on: true };
   if (is(t, `${OFF} ${the}(?:mode )?(?:concentration|focus|tdah)`)) return { do: "concentration", on: false };
