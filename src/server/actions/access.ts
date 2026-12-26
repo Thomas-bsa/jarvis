@@ -1,10 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { RELEASES } from "@/core/news";
 import { completeProfile } from "@/core/profile";
 import { parseHour } from "@/core/time";
 import type { Profile } from "@/core/types";
-import { MIN_CODE, createOwner, enter, hasOwner, isOwner, signOut } from "../auth";
+import { MIN_CODE, createOwner, enter, hasOwner, isOwner, signOut, takePassage } from "../auth";
 import { db } from "../db";
 import { planNext } from "../horloge";
 import { getProfile, saveProfile } from "../profile";
@@ -27,6 +28,19 @@ export async function openDoor(_: Outcome, form: FormData): Promise<Outcome> {
     console.error("access", e);
     return { ok: false, error: "La base de données ne répond pas. Réessaie dans un instant." };
   }
+  redirect("/");
+}
+
+/** From the picture shown by a device that is already in. */
+export async function openWithPassage(token: string): Promise<Outcome> {
+  let open: boolean;
+  try {
+    open = /^[\w-]{43}$/.test(token) && (await takePassage(token));
+  } catch (e) {
+    console.error("passage", e);
+    return { ok: false, error: "La base de données ne répond pas. Réessaie dans un instant." };
+  }
+  if (!open) return { ok: false, error: "Ce lien a déjà servi, ou il a plus de cinq minutes. Refais-en un, ou entre ton code." };
   redirect("/");
 }
 
@@ -71,6 +85,8 @@ export async function giveBirth(chosen: Partial<Profile>, morning: string | null
         await db.add("protocol", { ...p, time: p.name === "Matin" ? time : null, days: p.name === "Matin" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7], active: true });
       }
     }
+    // Everything is new to someone who has just arrived: nothing to announce.
+    await db.put("state", "nouveautes", { seen: RELEASES[0].id });
     await planNext();
   } catch (e) {
     console.error("birth", e);

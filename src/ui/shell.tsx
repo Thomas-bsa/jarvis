@@ -9,11 +9,13 @@ import { EngineHost, engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { Delta, Icon, type IconName } from "./icons";
 import { IconButton } from "./kit";
+import { Palette } from "./palette";
 import { DropZone } from "./papers";
 import "./settings/device"; // catches the browser's offer to install the application
 import { StateLine } from "./talk";
 import { Floating } from "./floating";
 import { Tint } from "./tint";
+import { Tour } from "./tour";
 import { Vision } from "./vision";
 
 // What surrounds every page: the way around, and everything that must stay in sight
@@ -32,7 +34,18 @@ const PLACES: Place[] = [
   { href: "/reglages", label: "Réglages", icon: "reglages" },
 ];
 
-export function Shell({ profile, health, phrases, children }: { profile: Profile; health: boolean; phrases: Phrase[]; children: React.ReactNode }) {
+export interface ShellProps {
+  profile: Profile;
+  /** Is Google Health linked? */
+  health: boolean;
+  /** What the owner says to start a protocol. */
+  phrases: Phrase[];
+  /** Every protocol, by name. */
+  protocols: string[];
+  children: React.ReactNode;
+}
+
+export function Shell({ profile, health, phrases, protocols, children }: ShellProps) {
   const path = usePathname();
   const awake = useEngine((s) => s.phase !== "veille");
   const vision = useEngine((s) => s.vision);
@@ -54,6 +67,8 @@ export function Shell({ profile, health, phrases, children }: { profile: Profile
       <Running />
       <Notice />
       <DropZone />
+      <Palette health={health} protocols={protocols} />
+      <Tour />
     </>
   );
 }
@@ -71,6 +86,7 @@ function Rail({ path, places }: { path: string; places: Place[] }) {
           <li key={p.href}>
             <Link
               href={p.href}
+              data-visite={p.href}
               aria-current={here(path, p.href) ? "page" : undefined}
               className="flex w-18 flex-col items-center gap-1.5 rounded-xl py-2.5 text-[0.75rem] text-brume transition-colors hover:text-encre aria-[current]:text-glace"
             >
@@ -80,6 +96,16 @@ function Rail({ path, places }: { path: string; places: Place[] }) {
           </li>
         ))}
       </ul>
+      <button
+        type="button"
+        data-visite="commandes"
+        title="Tout ce que tu peux demander (Ctrl K)"
+        onClick={() => engine.palette(true)}
+        className="flex w-18 flex-col items-center gap-1.5 rounded-xl py-2.5 text-[0.75rem] text-brume transition-colors hover:text-encre"
+      >
+        <Icon name="chercher" className="size-6" />
+        Demandes
+      </button>
     </nav>
   );
 }
@@ -89,6 +115,7 @@ function Dock({ path }: { path: string }) {
     <Link
       key={p.href}
       href={p.href}
+      data-visite={p.href}
       aria-current={here(path, p.href) ? "page" : undefined}
       className="flex flex-1 flex-col items-center gap-1 pt-2.5 pb-1.5 text-[0.6875rem] text-brume aria-[current]:text-glace"
     >

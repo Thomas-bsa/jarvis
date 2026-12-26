@@ -44,7 +44,7 @@ export function Spares({ spares }: { spares: SpareState[] }) {
     <Section
       id="secours"
       title="IA de secours"
-      note="Quand Gemini n'a plus de demandes gratuites, Delta continue d'elle-même avec Gemma, les modèles ouverts de Google : il n'y a rien à faire. Tu peux ajouter une autre IA, pour les jours où Google ne répond plus du tout."
+      note="Quand Gemini n'a plus de demandes gratuites, Delta passe à Gemma, les modèles ouverts de Google : tu n'as rien à faire. Tu peux ajouter une autre IA, pour les jours où Google ne répond plus du tout."
     >
       {spares.length > 0 && (
         <ul className="mb-8 divide-y divide-trait border-y border-trait">

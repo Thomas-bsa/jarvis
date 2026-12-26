@@ -196,6 +196,7 @@ export function Composer({ onSend, autoFocus = false }: { onSend?: () => void; a
         e.preventDefault();
         send();
       }}
+      data-visite="ecrire"
       className="mx-auto flex w-full max-w-xl items-end gap-1 rounded-2xl border border-trait bg-nuit-3/70 p-1 transition-colors focus-within:border-glace/70"
     >
       <IconButton icon="trombone" label="Joindre une photo ou un document" onClick={() => file.current?.click()} />

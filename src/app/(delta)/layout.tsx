@@ -17,7 +17,7 @@ export default async function DeltaLayout({ children }: { children: React.ReactN
   const phrases = protocols.flatMap((p) => (p.phrase ? [{ phrase: p.phrase, protocol: p.name }] : []));
   return (
     // Health is in the bar as soon as Google Health is linked.
-    <Shell profile={profile} health={has(link, "sante")} phrases={phrases}>
+    <Shell profile={profile} health={has(link, "sante")} phrases={phrases} protocols={protocols.map((p) => p.name)}>
       {children}
     </Shell>
   );

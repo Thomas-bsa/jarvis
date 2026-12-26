@@ -63,6 +63,26 @@ export async function enter(code: string): Promise<Entry> {
   return "ok";
 }
 
+// ---------- Another device ----------
+
+const PASSAGE = 5 * 60 * 1000;
+
+/** A way in for one more device: a link shown as a picture, good once, for five minutes. */
+export async function openPassage(): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.put("state", "passage", { print: fingerprint(token), until: Date.now() + PASSAGE });
+  return token;
+}
+
+export async function takePassage(token: string): Promise<boolean> {
+  const passage = await db.get("state", "passage");
+  if (!passage || passage.print !== fingerprint(token) || Number(passage.until) < Date.now()) return false;
+  // Two devices may aim at the same picture: only the first one gets in.
+  if ((await db.remove("state", "passage")) !== 1) return false;
+  await openSession();
+  return true;
+}
+
 async function matches(code: string, stored: Record<string, string>) {
   return timingSafeEqual(await hash(code, stored.salt), Buffer.from(stored.key, "hex"));
 }
@@ -77,6 +97,7 @@ export async function changeCode(current: string, next: string): Promise<boolean
   if (!(await rightCode(current))) return false;
   const salt = randomBytes(16).toString("hex");
   await db.put("secret", "access", { salt, key: (await hash(next, salt)).toString("hex") });
+  await db.remove("state", "passage");
   await signOutOthers();
   return true;
 }

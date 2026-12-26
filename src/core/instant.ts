@@ -27,7 +27,8 @@ export type Order =
   | { do: "terminer" }
   | { do: "calcul"; expression: string; result: string }
   | { do: "hasard"; what: "piece" | "de" }
-  | { do: "aide" };
+  | { do: "aide" }
+  | { do: "visite" };
 
 export const PAGES = {
   console: "/", journee: "/journee", sante: "/sante", memoire: "/memoire", documents: "/memoire?vue=documents", notes: "/memoire?vue=notes",
@@ -175,6 +176,8 @@ export function instant(said: string): Order | null {
 
   if (is(t, "(?:efface[rz]?|nettoie|vide[rz]?|range[rz]?) (?:l |ton |ce qui est (?:affiche )?(?:a |sur )?(?:l )?)ecran|efface tout ce qui est affiche")) return { do: "effacer" };
   if (is(t, "(?:au revoir|a plus tard|a plus|bonne nuit|c est tout|ce sera tout|merci c est tout|stop|tais toi|silence|mets? toi en veille|dors|va dormir|endors toi|rendors toi)")) return { do: "terminer" };
+  if (is(t, "(?:(?:fais|lance[rz]?|commence[rz]?|refais|montre)(?: moi)? )?(?:la |une )?visite(?: guidee)?(?: de delta)?")) return { do: "visite" };
+  if (is(t, "(?:quoi de neuf (?:chez toi|dans delta)|quelles sont (?:tes|les) nouveautes|(?:tes|les) nouveautes|qu as tu appris(?: de nouveau)?|qu est ce que tu as appris(?: de nouveau)?)")) return { do: "page", page: "nouveautes" };
   if (is(t, "(?:lance[rz]?|tire[rz]?|fais|joue[rz]?)(?: moi)? (?:une piece|un pile ou face|a? ?pile ou face)|pile ou face")) return { do: "hasard", what: "piece" };
   if (is(t, "(?:lance[rz]?|jette|fais rouler)(?: moi)? (?:un|le) de")) return { do: "hasard", what: "de" };
   if (is(t, "(?:aide|aide moi|que sais tu faire|qu est ce que tu sais faire|que peux tu faire|qu est ce que tu peux faire|tes commandes|quelles sont tes commandes)")) return { do: "aide" };
@@ -199,7 +202,7 @@ function sum(raw: string): Order | null {
   if (/^\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?$/.test(asked.trim()) || /^0\d(?:[\s.-]?\d{2}){4}$/.test(asked.trim())) return null;
   try {
     const value = calculate(asked);
-    return Number.isFinite(value) ? { do: "calcul", expression: pretty(asked), result: showNumber(value) } : null;
+    return Number.isFinite(value) ? { do: "calcul", expression: pretty(asked).replace(/·/g, "×"), result: showNumber(value) } : null;
   } catch {
     return null;
   }

@@ -12,7 +12,7 @@ import { Dial } from "./dial";
 import { engine, useEngine } from "./engine";
 import { Hologram } from "./hologram";
 import { Icon, SkyIcon } from "./icons";
-import { Button, useAct } from "./kit";
+import { Button, IconButton, useAct } from "./kit";
 import { PanelCard } from "./panels";
 import { Captions, Composer, Controls } from "./talk";
 
@@ -94,6 +94,7 @@ function Heart({ awake, small, speakLabel, children }: { awake: boolean; small: 
       <button
         type="button"
         aria-label={label}
+        data-visite="coeur"
         onPointerEnter={() => engine.prepare()}
         onPointerDown={() => engine.prepare()}
         onClick={() => (awake ? engine.hush() : void engine.wake())}
@@ -118,18 +119,31 @@ function TopBar({ weather, ready }: { weather: ConsoleProps["weather"]; ready: T
       <Suspense fallback={<span />}>
         <WeatherChip weather={weather} />
       </Suspense>
-      {awake ? <Telemetry /> : !ready.google ? (
-        <Link href="/reglages#google" className="flex min-h-10 items-center gap-1.5 text-sm text-ambre hover:text-encre">
-          <Icon name="prise" className="size-4" />
-          Relier Google de nouveau
-        </Link>
-      ) : !ready.ringing && ready.key ? (
-        <Link href="/reglages#rappels" className="flex min-h-10 items-center gap-1.5 text-sm text-brume hover:text-encre">
-          <Icon name="cloche" className="size-4" />
-          Activer les rappels
-        </Link>
-      ) : null}
+      <div className="flex items-center gap-1">
+        {awake ? <Telemetry /> : <Ahead ready={ready} />}
+        <span data-visite="commandes" className="lg:hidden">
+          <IconButton icon="chercher" label="Tout ce que tu peux demander" onClick={() => engine.palette(true)} className="-mr-2" />
+        </span>
+      </div>
     </header>
+  );
+}
+
+/** One thing at a time that deserves a look. */
+function Ahead({ ready }: { ready: Today["ready"] }) {
+  const link = !ready.google
+    ? { href: "/reglages#google", icon: "prise" as const, words: "Relier Google de nouveau", look: "text-ambre" }
+    : !ready.news
+      ? { href: "/nouveautes", icon: "nouveau" as const, words: "Nouveautés", look: "text-glace" }
+      : !ready.ringing && ready.key
+        ? { href: "/reglages#rappels", icon: "cloche" as const, words: "Activer les rappels", look: "text-brume" }
+        : null;
+  if (!link) return null;
+  return (
+    <Link href={link.href} className={`flex min-h-10 items-center gap-1.5 text-sm hover:text-encre ${link.look}`}>
+      <Icon name={link.icon} className="size-4" />
+      {link.words}
+    </Link>
   );
 }
 
@@ -209,6 +223,9 @@ function Welcome({ today, start }: { today: Today; start: ConsoleProps["start"] 
         >
           Faire connaissance
         </Button>
+        <Button tone="nu" className="mt-4" onClick={() => engine.visit()}>
+          Visite guidée
+        </Button>
       </div>
     );
   }
@@ -256,7 +273,7 @@ function Suggestions({ list }: { list: Suggestion[] }) {
     <ul className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:justify-center-safe">
       {list.map((s) => (
         <li key={s.resume ?? s.label} className="shrink-0">
-          <button type="button" onClick={() => void engine.wake({ say: s.say, resume: s.resume, hidden: Boolean(s.resume) })} className="min-h-9 rounded-full border border-trait px-3.5 text-sm text-brume transition-colors hover:border-trait-fort hover:text-encre">
+          <button type="button" onClick={() => !(s.resume === undefined && engine.order(s.say)) && void engine.wake({ say: s.say, resume: s.resume, hidden: Boolean(s.resume) })} className="min-h-9 rounded-full border border-trait px-3.5 text-sm text-brume transition-colors hover:border-trait-fort hover:text-encre">
             {s.label}
           </button>
         </li>

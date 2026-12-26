@@ -1,6 +1,7 @@
 import "server-only";
 import { addDays, addMinutes, clock, covers, dayOf, duration, hourOf, minutesBetween, now, weekday } from "@/core/time";
 import { healthInALine } from "@/core/health";
+import { RELEASES } from "@/core/news";
 import { sunTimes } from "@/core/sun";
 import { clip, plural } from "@/core/text";
 import type { Local, Occurrence, Profile } from "@/core/types";
@@ -35,8 +36,8 @@ export interface Today {
   /** A message left by a protocol, not heard yet. */
   message: { id: string; title: string; text: string; at: string } | null;
   suggestions: Suggestion[];
-  /** `google` is false when an authorisation was lost. */
-  ready: { key: boolean; ringing: boolean; google: boolean };
+  /** `google` is false when an authorisation was lost, `news` when some have not been read. */
+  ready: { key: boolean; ringing: boolean; google: boolean; news: boolean };
   /** Last night and today's steps, when they are known. */
   health: string;
   silent: string[];
@@ -44,14 +45,17 @@ export interface Today {
 
 const IDEAS: Suggestion[] = [
   { label: "Quelles sont les nouvelles ?", say: "Quelles sont les grandes nouvelles du jour ?" },
+  { label: "Surveille un sujet pour moi", say: "Je veux que tu surveilles un sujet sur le web et que tu me préviennes quand il y a du nouveau. Demande-moi lequel." },
   { label: "Explique-moi les trous noirs", say: "Explique-moi simplement ce qu'est un trou noir." },
   { label: "Un minuteur de dix minutes", say: "Lance un minuteur de dix minutes." },
   { label: "Trace une parabole", say: "Trace la courbe de x² moins 3x plus 1, et commente-la." },
   { label: "Raconte-moi une histoire vraie", say: "Raconte-moi une histoire vraie et étonnante, en une minute." },
   { label: "Quel temps demain ?", say: "Quel temps fera-t-il demain ?" },
   { label: "Regarde ce que je te montre", say: "Ouvre la caméra et dis-moi ce que tu vois." },
+  { label: "Interroge-moi", say: "Interroge-moi sur un sujet que je suis en train d'apprendre, une question à la fois. Demande-moi lequel." },
+  { label: "Montre ton visage", say: "Montre ton visage" },
   { label: "Retiens quelque chose sur moi", say: "Pose-moi trois questions pour mieux me connaître, une par une, et retiens mes réponses." },
-  { label: "Que sais-tu faire ?", say: "Présente-moi ce que tu sais faire, en quelques phrases, avec deux exemples que je peux essayer maintenant." },
+  { label: "Que sais-tu faire ?", say: "Aide" },
 ];
 
 export async function today(profile: Profile): Promise<Today> {
@@ -98,7 +102,7 @@ export async function today(profile: Profile): Promise<Today> {
     message: last ? { id: last.id, title: last.title, text: last.text, at: last.at } : null,
     suggestions: suggest(hour, day, protocol.map((p) => p.name), talk && Date.now() - Date.parse(talk.end) < 36 * 3600 * 1000 ? talk : null),
     // On a computer without Supabase, nothing can knock: do not nag about it.
-    ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && (device.length > 0 || Boolean(telegram.chat && telegram.alerts))), google: !completeLink(state.find((s) => s.id === "google")).cut },
+    ready: { key: Boolean(geminiKey()), ringing: !databaseVariable() || (running && (device.length > 0 || Boolean(telegram.chat && telegram.alerts))), google: !completeLink(state.find((s) => s.id === "google")).cut, news: state.find((s) => s.id === "nouveautes")?.seen === RELEASES[0].id },
     health: healthInALine(measured, day),
     silent,
   };

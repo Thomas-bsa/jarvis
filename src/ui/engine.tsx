@@ -56,9 +56,17 @@ export function EngineHost({ profile, phrases }: { profile: Profile; phrases: Ph
     };
   }, [router]);
 
-  // Keyboard: space to call or to interrupt, M for the microphone, Escape to say goodbye.
+  // Keyboard: space to call or to interrupt, M for the microphone, Escape to say goodbye,
+  // Ctrl K (or ⌘ K) for everything that can be asked, even from a field.
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        const { palette, tour } = engine.store.get();
+        if (e.repeat || tour || (!palette && document.querySelector("dialog[open]"))) return;
+        e.preventDefault();
+        engine.palette();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (document.querySelector("dialog[open]")) return;
       const { phase } = engine.store.get();

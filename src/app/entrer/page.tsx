@@ -22,9 +22,7 @@ export default async function Entrer() {
   return (
     <Threshold>
       <h1 className="font-serif text-4xl leading-tight">{known ? "Te revoilà." : "Bienvenue chez toi."}</h1>
-      <p className="mt-3 text-brume">
-        {known ? "Entre ton code pour ouvrir Delta." : "Delta sera à une seule personne : toi. Choisis le code qui en gardera l'accès sur tous tes appareils."}
-      </p>
+      {!known && <p className="mt-3 text-brume">Delta sera à une seule personne : toi. Choisis le code qui en gardera l&apos;accès sur tous tes appareils.</p>}
       <Door known={known} min={MIN_CODE} />
     </Threshold>
   );

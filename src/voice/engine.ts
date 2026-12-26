@@ -60,6 +60,8 @@ export interface EngineState {
   volume: number;
   /** The list of everything that can be asked. */
   palette: boolean;
+  /** The guided tour. */
+  tour: boolean;
   doing: string | null;
   notice: { text: string; tone: "info" | "souci" } | null;
   timers: Timer[];
@@ -132,6 +134,7 @@ export class Engine {
     torch: false,
     volume: 100,
     palette: false,
+    tour: false,
     doing: null,
     notice: null,
     timers: [],
@@ -1124,7 +1127,10 @@ export class Engine {
         return o.what === "piece" ? (n % 2 ? "Pile." : "Face.") : `Le dé donne ${(n % 6) + 1}.`;
       }
       case "aide":
-        this.store.set({ palette: true });
+        this.palette(true);
+        return "";
+      case "visite":
+        this.visit();
         return "";
     }
   }
@@ -1139,6 +1145,17 @@ export class Engine {
   }
   dismiss(id: string) {
     this.store.set((s) => ({ panels: s.panels.filter((p) => p.id !== id) }));
+  }
+  palette(on = !this.state.palette) {
+    this.store.set({ palette: on, tour: false });
+  }
+  /** It shows the console at rest: a conversation going on would hide half of it. */
+  visit(on = true) {
+    if (on) {
+      this.sleep();
+      this.store.set({ panels: [] });
+    }
+    this.store.set({ tour: on, palette: false });
   }
   tell(text: string | null, tone: "info" | "souci" = "info") {
     this.store.set({ notice: text ? { text, tone } : null });
