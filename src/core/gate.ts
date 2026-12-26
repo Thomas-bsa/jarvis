@@ -24,6 +24,13 @@ const LONGEST = 300; // of someone else's sentence, kept in case of a mistake
 const RECENT = 25000;
 /** Under the threshold by more than this: surely someone else. */
 const DOUBT = 0.12;
+// Every look is one more chance for a stranger to be taken for the owner. In the middle of a
+// sentence there is no hurry, so an early yes must be a clear one; the end decides. Measured on
+// 48 strangers of a public recording: a third as many of their sentences go through, and hardly
+// more of the owner's are refused.
+const CLEAR = 0.12;
+/** At the end of a real sentence, a voice has shown enough for a little more to be asked of it. */
+const LONG = 0.04;
 
 const SILENCE = new Int16Array(640);
 
@@ -206,21 +213,22 @@ export class Gate {
       return;
     }
     if (state === "ferme") {
-      if (score !== null && score >= threshold) this.open();
+      if (score !== null && score >= threshold + CLEAR) this.open();
       return;
     }
 
     const brief = voiced < ENOUGH;
     const strict = brief && this.o.strict();
+    const recent = this.now() - this.heardAt < RECENT;
+    const last = over || voiced >= MOST;
     let wanted = threshold;
-    if (over && brief && !strict) {
-      const recent = this.now() - this.heardAt < RECENT;
-      wanted = !recent ? threshold - 0.06 : voiced < SHORT ? -1 : threshold - 0.16;
-    }
+    if (!last) wanted += CLEAR;
+    else if (!brief) wanted += recent ? 0 : LONG;
+    else if (!strict) wanted = !recent ? threshold - 0.06 : voiced < SHORT ? -1 : threshold - 0.16;
     // A device that cannot tell must not leave its owner alone.
     if (score === null ? !strict : score >= wanted) return this.open();
     // A few more words will tell.
-    if (!over && voiced < MOST && (brief || !other)) return;
+    if (!last && (brief || !other)) return;
     this.why = brief ? "court" : "autre";
     this.sentence = this.held;
     this.held = [];

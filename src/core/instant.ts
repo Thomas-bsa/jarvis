@@ -1,6 +1,6 @@
 import { valueFor, type ComputerAction } from "./computer";
 import { calculate, pretty, showNumber } from "./math";
-import { fold } from "./text";
+import { capital, fold } from "./text";
 import { COLOURS, SHAPES, type Colour, type Shape } from "./types";
 
 // Orders that the device understands and carries out by itself, at once and without asking
@@ -106,6 +106,17 @@ const bare = (said: string) => {
 /** The same order, whatever the politeness, the accents and the punctuation. */
 export const sameWords = (a: string, b: string) => Boolean(a.trim()) && bare(a) === bare(b);
 
+/** The words behind a folded extract, as they were really said: "pates" was "pâtes". */
+function asSaid(raw: string, folded: string): string {
+  const words = [...raw.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
+  for (let from = words.length - 1; from >= 0; from--)
+    for (let to = from; to < words.length; to++) {
+      const part = raw.slice(words[from].index, words[to].index + words[to][0].length);
+      if (fold(part) === folded) return part;
+    }
+  return folded;
+}
+
 const ON = "(?:allume[rsz]?|active[rsz]?|ouvre[rsz]?|ouvrir|mets?|mettez|mettre|lance[rsz]?|demarre[rsz]?|passe[rsz]?(?: en| au)?|affiche[rsz]?)";
 const OFF = "(?:eteins|eteindre|eteignez|desactive[rsz]?|coupe[rsz]?|ferme[rsz]?|quitte[rsz]?|sors(?: du| de)?|enleve[rsz]?|arrete[rsz]?)";
 const the = "(?:l |le |la |les |ma |mon |mes |du |de la |de l |en |au )?";
@@ -187,7 +198,7 @@ export function instant(said: string, computer = false): Order | null {
   if (timer) {
     const [, length, name = ""] = /^(.+?)(?: (?:pour|nomme|appele|intitule) (?:les |le |la |l |des |du |de la |de l |mon |ma |mes )?(.{2,40}))?$/.exec(timer[1]) ?? [];
     const seconds = length ? lengthIn(length) : null;
-    if (seconds) return { do: "minuteur", seconds, name };
+    if (seconds) return { do: "minuteur", seconds, name: name && capital(asSaid(raw, name)) };
   }
   if (is(t, "(?:arrete[rz]?|annule[rz]?|coupe[rz]?|stoppe[rz]?|stop|supprime[rz]?|eteins|enleve[rz]?) (?:le |les |tous les |mon |ma |la )?(?:minuteurs?|minuterie|comptes? a rebours|timers?|chrono|alarme|sonnerie)")) return { do: "arreter-minuteur" };
 

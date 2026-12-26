@@ -146,6 +146,27 @@ test("un appareil qui ne sait pas reconnaître laisse tout passer, sauf un oui",
   assert.equal(s.heard().length, 40);
 });
 
+test("une ressemblance de hasard au milieu d'une phrase ne suffit pas", async () => {
+  // A stranger who sounds a little like the owner, for a moment.
+  const scores = [0.1, 0.33, 0.31, 0.2];
+  const s = scene(() => scores.shift() ?? 0.2);
+  await s.wait(20);
+  await s.speak(OTHER, 60);
+  await s.wait(40);
+  assert.equal(s.heard().length, 0);
+  assert.deepEqual(s.refused.map((r) => r.why), ["autre"]);
+});
+
+test("une voix à peine reconnue passe entière, à la fin de sa phrase", async () => {
+  const s = scene(() => 0.36);
+  await s.wait(20);
+  await s.speak(OWNER, 50);
+  assert.equal(s.heard().length, 0, "pas encore sûr");
+  await s.wait(40);
+  assert.equal(s.heard().length, 50);
+  assert.equal(s.refused.length, 0);
+});
+
 test("micro coupé au milieu d'un mot : la phrase est jugée tout de suite", async () => {
   const s = scene();
   await s.wait(20);

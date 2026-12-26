@@ -69,9 +69,9 @@ export class Ear {
   }
 
   /**
-   * Measured on 24 strangers of a public recording: 0.3 lets 2 or 3 sentences out of a hundred
-   * go wrong, either way. A voice well recorded looks more like itself: a little more can then
-   * be asked of it.
+   * Measured on 24 strangers of a public recording: 0.3 is wrong about 2 or 3 extracts of two
+   * seconds out of a hundred, either way. A voice well recorded looks more like itself: a little
+   * more can then be asked of it.
    */
   get threshold(): number {
     const first = this.signature?.first ?? [];

@@ -29,7 +29,9 @@ test("ce que l'appareil fait seul", () => {
   yes("Delta, quel jour on est ?", { do: "date" });
   yes("Il me reste combien de batterie ?", { do: "batterie" });
   yes("Mets un minuteur de 10 minutes s'il te plaît", { do: "minuteur", seconds: 600, name: "" });
-  yes("Lance un minuteur de dix minutes pour les pâtes", { do: "minuteur", seconds: 600, name: "pates" });
+  yes("Lance un minuteur de dix minutes pour les pâtes", { do: "minuteur", seconds: 600, name: "Pâtes" });
+  yes("Mets un minuteur de 12 min pour les œufs à la coque, s'il te plaît !", { do: "minuteur", seconds: 720, name: "Œufs à la coque" });
+  yes("Minuteur de trois minutes pour l'infusion", { do: "minuteur", seconds: 180, name: "Infusion" });
   yes("minuteur 1h30", { do: "minuteur", seconds: 5400, name: "" });
   yes("arrête le minuteur", { do: "arreter-minuteur" });
   yes("Mets le volume à 50 %", { do: "volume", to: 50 });
