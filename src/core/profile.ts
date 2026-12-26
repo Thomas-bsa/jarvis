@@ -22,7 +22,6 @@ export const DEFAULT_PROFILE: Profile = {
   focus: false,
   tongue: "fr",
   look: DEFAULT_LOOK,
-  onlyMe: false,
 };
 
 /** Fills what a stored profile lacks, so that new settings never break an old one. */

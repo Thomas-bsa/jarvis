@@ -38,6 +38,8 @@ export function Access({ devices, minCode }: { devices: OpenDevice[]; minCode: n
             icon="sortir"
             onClick={() => {
               engine.sleep();
+              // A voice is not something to leave behind on a borrowed computer.
+              engine.forgetVoice();
               void leave();
             }}
           >

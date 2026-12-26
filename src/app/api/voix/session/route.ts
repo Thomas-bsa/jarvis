@@ -17,11 +17,13 @@ interface Wish {
   sauf?: string | null;
   /** An older conversation to take up again. */
   reprise?: string | null;
+  /** The device lets no other voice through than the owner's. */
+  seul?: boolean;
 }
 
 /** Everything the device needs to talk with Delta live. */
 export const POST = owned(async (request) => {
-  const { renouveler, precedente, sauf, reprise } = (await request.json().catch(() => ({}))) as Wish;
+  const { renouveler, precedente, sauf, reprise, seul } = (await request.json().catch(() => ({}))) as Wish;
   if (renouveler) return Response.json(await createPass());
   const profile = await getProfile();
   let kept = false;
@@ -33,7 +35,7 @@ export const POST = owned(async (request) => {
       console.error("memory", e);
     }
   }
-  const system = `${persona(profile, "voix")}\n\n${await context(profile, { talk: sauf, resume: reprise })}`;
+  const system = `${persona(profile, "voix", seul === true)}\n\n${await context(profile, { talk: sauf, resume: reprise })}`;
   const ticket = await openTicket({ system, profile });
   syncHealthLater(profile, 20);
   after(() => digestPending(2).catch((e) => console.error("digest", e)));

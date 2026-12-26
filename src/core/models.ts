@@ -20,11 +20,11 @@ export const MODELS = {
     bytes: 4602795,
     sha256: "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
   },
-  /** What makes a voice different from another. WeSpeaker ResNet34, trained on VoxCeleb, CC BY 4.0. */
+  /** What makes a voice different from another. 3D-Speaker CAM++, trained on VoxCeleb, Apache 2.0. */
   voix: {
-    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
-    bytes: 26530589,
-    sha256: "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+    bytes: 29596979,
+    sha256: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
   },
 } as const satisfies Record<string, Model>;
 

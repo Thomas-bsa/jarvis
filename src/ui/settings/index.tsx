@@ -19,6 +19,7 @@ import { Google } from "./google";
 import { Installation } from "./installation";
 import { Privacy } from "./privacy";
 import { LookChoice } from "./look";
+import { MyVoice } from "./my-voice";
 import { SelfTest } from "./selftest";
 import { Telegram } from "./telegram";
 import { VoiceChoice } from "./voice-choice";
@@ -119,6 +120,7 @@ export function SettingsPage({ profile, calendars, google, ending, telegram, clo
           <Section id="voix" title="Voix" note="Le changement s'entend dès la prochaine conversation. Tu peux aussi le demander à Delta : « Prends une voix plus grave ».">
             <VoiceChoice value={p.voice} name={p.callMe || p.name} tone={p.tone} onChange={(voice) => change({ voice })} />
             <Volume />
+            <MyVoice />
           </Section>
 
           <Section id="caractere" title="Caractère">

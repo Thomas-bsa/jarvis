@@ -9,7 +9,7 @@ import { saveProfile } from "../profile";
 import { searchCity } from "../sources/weather";
 import { choice, int, isOff, no, num, oneOf, str, text, yes, type Tool } from "./kit";
 
-const SETTINGS = ["humour", "franchise", "concision", "voix", "ville", "appellation", "tutoiement", "couleur", "forme", "concentration", "langue"] as const;
+const SETTINGS = ["humour", "franchise", "concision", "voix", "ville", "appellation", "tutoiement", "couleur", "forme", "concentration", "langue", "ecoute"] as const;
 const TRAITS = { humour: "humour", franchise: "candour", concision: "brevity" } as const;
 
 export const deviceTools: Tool[] = [
@@ -118,7 +118,7 @@ export const deviceTools: Tool[] = [
     about: "Change ton caractère, ta voix, ton apparence ou ta façon de t'adresser à la personne.",
     args: {
       quoi: choice(SETTINGS, "réglage"),
-      valeur: text(`0 à 100 pour un trait ; nom de voix, « femme » ou « homme » ; ville ; appellation ; tu ou vous ; couleur : ${COLOURS.join(", ")} ; forme : ${SHAPES.join(", ")} ; concentration (une petite étape à la fois) : oui ou non ; langue : français, ou toutes`),
+      valeur: text(`0 à 100 pour un trait ; nom de voix, « femme » ou « homme » ; ville ; appellation ; tu ou vous ; couleur : ${COLOURS.join(", ")} ; forme : ${SHAPES.join(", ")} ; concentration (une petite étape à la fois) : oui ou non ; langue : français, ou toutes ; ecoute : moi (n'entendre que la voix de la personne) ou tous`),
     },
     required: ["quoi", "valeur"],
     async run(args, { profile }) {
@@ -161,6 +161,9 @@ export const deviceTools: Tool[] = [
         change.tongue = /^(?:fr|francais)/.test(fold(value)) ? "fr" : "auto";
         await saveProfile(change);
         return yes(change.tongue === "fr" ? "Tu ne parles plus que français. La conversation reprend aussitôt." : "Tu réponds désormais dans la langue où l'on te parle. La conversation reprend aussitôt.", { effect: { do: "relancer" }, changed: true });
+      } else if (what === "ecoute") {
+        const only = !/tous|tout|monde|non|autre/.test(fold(value));
+        return yes(only ? "Dès maintenant tu n'entends que cette voix. Si l'appareil ne la connaît pas encore, un bouton s'affiche pour l'apprendre." : "Tu entends de nouveau tout le monde.", { effect: { do: "ecoute", only } });
       } else if (what === "appellation") {
         change.callMe = value.slice(0, 40);
         said = `Appelle désormais la personne « ${change.callMe} ».`;

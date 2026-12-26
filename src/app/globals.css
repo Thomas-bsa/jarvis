@@ -188,6 +188,25 @@
     border-color: var(--color-glace);
   }
 }
+/* How far a download has gone. */
+@utility barre {
+  appearance: none;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--color-trait);
+  &::-webkit-progress-bar {
+    background: transparent;
+  }
+  &::-webkit-progress-value {
+    background: var(--color-glace);
+    transition: inline-size 0.3s;
+  }
+  &::-moz-progress-bar {
+    background: var(--color-glace);
+  }
+}
 select.champ {
   appearance: none;
   padding-right: 2.5rem;

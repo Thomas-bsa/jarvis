@@ -1,3 +1,4 @@
+import { Gate, spoken, type Slice } from "@/core/gate";
 import { PAGES, instant, sameWords, type Order } from "@/core/instant";
 import { UNREACHED } from "@/core/lines";
 import { DEFAULT_LOOK } from "@/core/look";
@@ -5,7 +6,7 @@ import { scrub } from "@/core/secrets";
 import { clock, dayOf, hourOf, longDay, now as nowIn } from "@/core/time";
 import type { Effect, Line, LiveTicket, Look, NewPanel, Panel, Profile, ToolResult } from "@/core/types";
 import { Torch, battery, batteryWords, deviceState, fullScreen, savePicture } from "./appareil";
-import { AudioDesk, readWav, type Slice } from "./audio";
+import { AudioDesk, readWav } from "./audio";
 import { Notebook } from "./carnet";
 import { DirectLine } from "./direct";
 import { NameWatch, canListenForName } from "./eveil";
@@ -13,6 +14,8 @@ import { Eyes, readPhoto, type Facing, type Sight } from "./eyes";
 import { doing } from "./labels";
 import { isImage, keepPaper, readFile } from "./papiers";
 import { post, type LineEvents, type TalkLine, type ToolAnswer, type ToolCall } from "./line";
+import { forgetModels } from "./modeles";
+import { Ear } from "./oreille";
 import type { Shared } from "./partage";
 import { RelayLine, type RelayEvents } from "./relais";
 import { createStore } from "./store";
@@ -66,6 +69,10 @@ export interface EngineState {
   latency: number | null;
   model: string | null;
   handsFree: boolean;
+  /** Does this device know its owner's voice, and must it leave the others unanswered? */
+  ear: { known: boolean; only: boolean };
+  /** A sentence has just been kept from Delta: another voice, or too short to be sure. */
+  stranger: "autre" | "court" | null;
 }
 
 export interface WakeOptions {
@@ -103,7 +110,9 @@ const TICKET_LIFE = 90000;
 const TIMERS_KEY = "delta-minuteurs";
 const HANDS_FREE_KEY = "delta-mains-libres";
 const VOLUME_KEY = "delta-volume";
-const QUIET_SLICE = new Int16Array(640);
+const QUIET: Slice = { pcm: new Int16Array(640), level: 0 };
+/** For the ear to be ready. After that, everybody is heard. */
+const EAR_READY = 6000;
 
 let counter = 0;
 
@@ -131,9 +140,12 @@ export class Engine {
     latency: null,
     model: null,
     handsFree: false,
+    ear: { known: false, only: false },
+    stranger: null,
   });
   readonly audio = new AudioDesk();
   readonly eyes = new Eyes();
+  readonly ear = new Ear();
   private torch = new Torch();
 
   private setup: Setup | null = null;
@@ -147,6 +159,11 @@ export class Engine {
   private notebook = new Notebook();
   private spare: { at: number; ticket: Promise<LiveTicket> } | null = null;
 
+  private gate: Gate | null = null;
+  /** Someone spoke before Delta could say hello: it does it later, if that was not its owner. */
+  private owed = false;
+  private stranger: { sentence: Slice[]; at: number } = { sentence: [], at: 0 };
+  private lastSpoke = 0;
   private early: Slice[] = [];
   private loud = 0;
   private lastVoice = 0;
@@ -178,13 +195,19 @@ export class Engine {
   );
   private watch = new NameWatch(
     (rest) => {
-      if (!this.order(rest, true)) void this.wake(rest ? { say: rest } : {});
+      // The browser hears its words from anyone. When only the owner counts, what follows the
+      // name has to be said to Delta itself, who knows the voice.
+      if (this.ear.only) void this.wake();
+      else if (!this.order(rest, true)) void this.wake(rest ? { say: rest } : {});
     },
     () => this.handsFree(false, "Le navigateur refuse l'écoute du nom. Autorise le micro pour ce site.")
   );
 
   constructor() {
-    this.audio.onSpeaking = () => this.mood();
+    this.audio.onSpeaking = (on) => {
+      if (!on) this.lastSpoke = Date.now();
+      this.mood();
+    };
     this.eyes.onEnded = () => this.store.set({ sight: null, vision: false });
   }
 
@@ -197,6 +220,8 @@ export class Engine {
     window.addEventListener("pagehide", () => this.farewell());
     this.restoreTimers();
     this.works.restore();
+    this.ear.restore();
+    this.showEar();
     try {
       const volume = Number(localStorage.getItem(VOLUME_KEY) ?? 100);
       if (volume >= 0 && volume < 100) this.setVolume(volume);
@@ -244,7 +269,7 @@ export class Engine {
   /** What was said a moment ago goes along: Delta must know of it before its first word. */
   private askTicket(resume?: string): Promise<LiveTicket> {
     const last = this.notebook.latest;
-    const ticket = post<LiveTicket>("/api/voix/session", { precedente: last, sauf: this.awake ? this.talk.id : null, reprise: resume ?? null });
+    const ticket = post<LiveTicket>("/api/voix/session", { precedente: last, sauf: this.awake ? this.talk.id : null, reprise: resume ?? null, seul: this.ear.only });
     if (last) void ticket.then((t) => t.kept && this.notebook.settle(last), () => {});
     return ticket;
   }
@@ -265,8 +290,8 @@ export class Engine {
     this.options = options;
     this.open = false;
     this.early = [];
-    this.lastVoice = this.lastHeard = this.lastWords = this.expecting = 0;
-    this.skipping = this.relayBusy = false;
+    this.lastVoice = this.lastHeard = this.lastWords = this.expecting = this.loud = 0;
+    this.skipping = this.relayBusy = this.owed = false;
     this.turnOver = true;
     this.asides = [];
     this.ending = null;
@@ -274,7 +299,7 @@ export class Engine {
     this.talk = { id: randomId(), start: new Date().toISOString() };
     this.store.set({
       phase: "reveil", mode: null, repairing: false, lines: [], interim: "", muted: Boolean(options.quiet),
-      doing: null, notice: null, since: null, latency: null, model: null,
+      doing: null, notice: null, since: null, latency: null, model: null, stranger: null,
     });
     if (options.photo) this.photo = { jpeg: options.photo, at: Date.now() };
     void this.keepScreenOn();
@@ -288,6 +313,7 @@ export class Engine {
   }
 
   private async openMic(run: number) {
+    this.guard();
     try {
       await this.audio.openMic((s) => this.hear(s));
       if (run !== this.run) this.audio.closeMic();
@@ -368,6 +394,8 @@ export class Engine {
     this.line = null;
     this.audio.hush();
     this.audio.closeMic();
+    this.gate = null;
+    this.stranger.sentence = [];
     this.eyes.close();
     void this.torch.light(false, null);
     this.clearReveals(false);
@@ -380,7 +408,7 @@ export class Engine {
     this.lock = null;
     if (this.profile.sounds) this.audio.chime("veille");
     this.audio.use("auto");
-    this.store.set({ phase: "veille", mode: null, repairing: false, interim: "", doing: null, sight: null, vision: false, torch: false, muted: false, since: null, notice });
+    this.store.set({ phase: "veille", mode: null, repairing: false, interim: "", doing: null, sight: null, vision: false, torch: false, muted: false, since: null, stranger: null, notice });
     if (this.state.handsFree) this.watch.start();
   }
 
@@ -457,25 +485,138 @@ export class Engine {
     if (photo) this.line!.see(photo);
     if (say) this.say(say, hidden, shown);
     else if (this.lastVoice) for (const s of this.early) this.line!.hear(s.pcm, s.level);
-    else if (this.line!.kind === "direct") {
-      this.expecting = Date.now();
-      this.line!.say(HELLO);
-    }
+    else if (this.gate?.deciding) this.owed = true;
+    else this.hello();
     this.early = [];
   }
 
+  private hello() {
+    if (this.line?.kind !== "direct") return;
+    this.expecting = Date.now();
+    this.line.say(HELLO);
+  }
+
   private hear(s: Slice) {
-    this.loud = s.level > LOUD ? this.loud + 1 : 0;
-    if (this.loud >= 3 && !(this.audio.speaking && !this.profile.bargeIn)) this.lastVoice = Date.now();
     if (this.state.muted) return;
+    // On a loud speaker with no echo cancelling, Delta would interrupt itself.
+    const slice = this.audio.speaking && !this.profile.bargeIn ? QUIET : { ...s, at: Date.now() };
+    if (this.gate) this.gate.push(slice);
+    else this.pass(slice);
+  }
+
+  /** What reaches Delta. */
+  private pass(s: Slice) {
+    this.loud = s.level > LOUD ? this.loud + 1 : 0;
+    if (this.loud >= 3) this.lastVoice = s.at ?? Date.now();
     if (!this.open || !this.line) {
       this.early.push(s);
       if (this.early.length > EARLY) this.early.shift();
       return;
     }
-    // On a loud speaker with no echo cancelling, Delta would interrupt itself.
-    const deaf = this.audio.speaking && !this.profile.bargeIn;
-    this.line.hear(deaf ? QUIET_SLICE : s.pcm, deaf ? 0 : s.level);
+    this.line.hear(s.pcm, s.level);
+  }
+
+  // ---------- The owner's voice ----------
+
+  private showEar() {
+    this.store.set({ ear: { known: this.ear.known, only: this.ear.only } });
+  }
+
+  /** Puts the gate between the microphone and Delta, when only the owner may be heard. */
+  private guard() {
+    this.gate = null;
+    this.store.set({ stranger: null });
+    if (!this.ear.only) return;
+    const { run } = this;
+    const late = new Promise<never>((_, no) => setTimeout(() => no(new Error("trop long")), EAR_READY));
+    const ready = Promise.race([this.ear.prepare(), late]);
+    ready.catch(() => {
+      if (run === this.run && this.gate) this.tell("Je n'arrive pas à reconnaître ta voix sur cet appareil pour le moment : j'écoute tout le monde.", "souci");
+    });
+    this.gate = new Gate({
+      judge: async (pcm) => {
+        await ready;
+        const print = await this.ear.printOf(pcm);
+        return print && this.ear.score(print);
+      },
+      pass: (s) => this.pass(s),
+      refused: (sentence, why) => {
+        // Delta's own voice, come back through the room, is nobody's.
+        if (this.audio.speaking || Date.now() - this.lastSpoke < 1500) return;
+        this.stranger = { sentence, at: Date.now() };
+        this.store.set({ stranger: why });
+      },
+      strict: () => this.state.panels.some((p) => p.kind === "accord" || p.kind === "brouillon"),
+      threshold: this.ear.threshold,
+    });
+  }
+
+  /** The owner was taken for someone else. Delta hears the sentence now, and will know better. */
+  async itWasMe(): Promise<void> {
+    const { sentence } = this.stranger;
+    this.stranger = { sentence: [], at: 0 };
+    this.store.set({ stranger: null });
+    if (!sentence.length) return;
+    this.gate?.trust();
+    const now = Date.now();
+    for (const s of sentence) this.pass({ ...s, at: now });
+    const print = await this.ear.printOf(spoken(sentence)).catch(() => null);
+    if (print) this.ear.correct(print);
+  }
+
+  /** Hear the owner alone, or everybody. False when this device does not know the voice yet. */
+  listenOnly(only: boolean): boolean {
+    if (only && !this.ear.known) return false;
+    this.ear.setOnly(only);
+    this.showEar();
+    if (this.audio.hearing && this.awake) this.guard();
+    return true;
+  }
+  learnVoice(prints: number[][]) {
+    this.ear.learn(prints);
+    this.showEar();
+  }
+  forgetVoice() {
+    this.ear.forget();
+    this.showEar();
+    this.gate = null;
+  }
+
+  /** Delta was erased: nothing of its former life stays on this device. */
+  wipe() {
+    this.sleep();
+    this.handsFree(false);
+    this.state.timers.forEach((t) => this.stopTimer(t.id));
+    this.state.works.forEach((w) => this.works.forget(w.id));
+    this.notebook = new Notebook();
+    this.samples.clear();
+    this.store.set({ lines: [], panels: [], notice: null });
+    this.forgetVoice();
+    try {
+      for (const key of Object.keys(localStorage)) if (key.startsWith("delta-")) localStorage.removeItem(key);
+    } catch {}
+    void forgetModels();
+  }
+
+  /** Lends the microphone to something else than a conversation. Returns what gives it back. */
+  async borrowMic(onSlice: (s: Slice) => void): Promise<() => void> {
+    this.sleep();
+    this.watch.stop();
+    this.audio.unlock();
+    this.audio.use("play-and-record");
+    const back = () => {
+      if (this.awake) return;
+      this.audio.closeMic();
+      this.audio.use("auto");
+      if (this.state.handsFree) this.watch.start();
+    };
+    try {
+      await this.audio.openMic(onSlice);
+    } catch (e) {
+      back();
+      throw e;
+    }
+    return back;
   }
 
   // ---------- Words ----------
@@ -584,7 +725,10 @@ export class Engine {
       this.audio.use("play-and-record");
       void this.openMic(this.run);
     } else this.audio.muteMic(muted);
-    if (muted) this.line?.pause();
+    if (!muted) return;
+    // What was being said goes through before the microphone is said to be cut.
+    this.gate?.flush();
+    this.line?.pause();
   }
 
   // ---------- The pulse: mood, sight, sleep ----------
@@ -613,7 +757,15 @@ export class Engine {
       else this.sleep();
       return;
     }
+    if (this.state.stranger && now - this.stranger.at > 9000) {
+      this.stranger.sentence = [];
+      this.store.set({ stranger: null });
+    }
     if (!this.open) return;
+    if (this.owed && !this.gate?.deciding) {
+      this.owed = false;
+      if (!this.lastVoice) this.hello();
+    }
     if (this.asides.length && this.turnOver && !this.audio.speaking && !this.reveals.size && !this.relayBusy && now - this.lastVoice > 900) {
       this.expecting = now;
       this.line!.say(`(${this.asides.splice(0).join(" ")})`);
@@ -771,6 +923,12 @@ export class Engine {
         break;
       case "regle":
         this.store.set((s) => ({ panels: s.panels.filter((p) => p.kind !== "accord" && p.kind !== "brouillon") }));
+        break;
+      case "ecoute":
+        if (!this.listenOnly(e.only)) {
+          this.needsTouch("Cet appareil ne connaît pas encore ta voix. Il lui faut trois phrases, lues à voix haute.", "Apprendre ma voix", { do: "page", path: PAGES.voix });
+          this.report("Cet appareil ne connaît pas encore cette voix : un bouton « Apprendre ma voix » est affiché.");
+        }
         break;
       case "travail":
         this.works.follow(e.id, e.title);
@@ -946,6 +1104,9 @@ export class Engine {
         return setting("forme", o.shape, "Et voilà.");
       case "concentration":
         return setting("concentration", o.on ? "oui" : "non", o.on ? "Mode concentration : une petite étape à la fois." : "Mode concentration terminé.");
+      case "ecoute":
+        this.effect(o);
+        return !this.ear.known ? "" : o.only ? "Je n'écoute plus que toi." : "J'écoute tout le monde.";
       case "effacer":
         this.effect(o);
         return "";

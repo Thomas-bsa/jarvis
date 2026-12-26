@@ -52,6 +52,5 @@ export function cleanProfile(change: Partial<Profile>, before: Profile): Profile
       colour: COLOURS.find((c) => c === change.look?.colour) ?? before.look.colour,
       shape: SHAPES.find((x) => x === change.look?.shape) ?? before.look.shape,
     },
-    onlyMe: yes(change.onlyMe, before.onlyMe),
   };
 }

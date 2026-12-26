@@ -1,11 +1,7 @@
+import type { Slice } from "@/core/gate";
+
 // Delta's ears and mouth on the device: one audio context for both, which is what
 // lets phones cancel the echo of Delta's own voice.
-
-export interface Slice {
-  pcm: Int16Array;
-  /** Loudness, 0 to 1. */
-  level: number;
-}
 
 const BANDS = 24;
 

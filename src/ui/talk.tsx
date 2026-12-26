@@ -25,6 +25,7 @@ export function stateWords(s: EngineState, tone: Profile["tone"]): string {
       return "Je parle";
     case "ecoute":
       if (s.doing) return s.doing;
+      if (s.stranger) return s.stranger === "court" ? "Trop court pour être sûr : fais une phrase" : tone === "vous" ? "Ce n'était pas votre voix" : "Ce n'était pas ta voix";
       return s.muted ? "Micro coupé" : tone === "vous" ? "Je vous écoute" : "Je t'écoute";
   }
 }
@@ -39,6 +40,17 @@ export function StateLine({ tone, className = "" }: { tone: Profile["tone"]; cla
       <span className={`size-1.5 rounded-full ${speaking ? "bg-ambre" : active ? "animate-pouls bg-glace" : "bg-brume/60"}`} />
       {words}
     </p>
+  );
+}
+
+/** The owner was not recognised: one touch, and Delta hears the sentence after all. */
+export function ItWasMe() {
+  const stranger = useEngine((s) => s.stranger && s.phase === "ecoute");
+  if (!stranger) return null;
+  return (
+    <button type="button" onClick={() => void engine.itWasMe()} className="min-h-8 px-1 text-sm text-glace underline decoration-glace/40 underline-offset-3 hover:decoration-glace">
+      C&apos;était moi
+    </button>
   );
 }
 
@@ -68,8 +80,9 @@ export function Captions({ tone, small = false }: { tone: Profile["tone"]; small
 
   return (
     <div className={`flex min-h-0 flex-col items-center text-center lg:gap-3 ${small ? "gap-1" : "gap-3"}`}>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-x-3">
         <StateLine tone={tone} />
+        <ItWasMe />
         {small && lines.length > 2 && (
           <button type="button" onClick={() => setAll(true)} className="min-h-8 px-1 text-[0.8125rem] text-brume underline decoration-trait-fort underline-offset-3 hover:text-encre lg:hidden">
             Relire

@@ -1,12 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { openDoor } from "@/server/actions/access";
+import { engine } from "./engine";
 import { Button, Field, Problem } from "./kit";
 
 export function Door({ known, min }: { known: boolean; min: number }) {
   const [state, send, busy] = useActionState(openDoor, { ok: true });
   const [shown, setShown] = useState(false);
+  // Nobody lives here yet, or not any more.
+  useEffect(() => {
+    if (!known) engine.wipe();
+  }, [known]);
   const type = shown ? "text" : "password";
   return (
     <form action={send} className="mt-7 space-y-4">

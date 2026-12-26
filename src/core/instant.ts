@@ -21,6 +21,8 @@ export type Order =
   | { do: "couleur"; colour: Colour }
   | { do: "forme"; shape: Shape }
   | { do: "concentration"; on: boolean }
+  /** Hear the owner alone, or anyone. */
+  | { do: "ecoute"; only: boolean }
   | { do: "effacer" }
   | { do: "terminer" }
   | { do: "calcul"; expression: string; result: string }
@@ -29,7 +31,7 @@ export type Order =
 
 export const PAGES = {
   console: "/", journee: "/journee", sante: "/sante", memoire: "/memoire", documents: "/memoire?vue=documents", notes: "/memoire?vue=notes",
-  protocoles: "/protocoles", journal: "/journal", nouveautes: "/nouveautes", reglages: "/reglages",
+  protocoles: "/protocoles", journal: "/journal", nouveautes: "/nouveautes", reglages: "/reglages", voix: "/reglages#ma-voix",
 } as const;
 export type PageName = keyof typeof PAGES;
 
@@ -166,6 +168,10 @@ export function instant(said: string): Order | null {
 
   const page = is(t, `(?:ouvre[rz]?|ouvrir|va|vas|aller|montre[rz]?(?: moi)?|affiche[rz]?(?: moi)?|retourne|reviens)(?: a| au| aux| sur| dans| vers)? ?(?:la page |l onglet |la |le |les |l )?(?:page )?(.+)`);
   if (page && Object.hasOwn(PAGE_NAMES, page[1])) return { do: "page", page: PAGE_NAMES[page[1]] };
+
+  if (is(t, "(?:apprends|apprenez|apprendre|enregistre[rz]?|memorise[rz]?|reconnais|reconnaissez|reconnaitre)(?: a reconnaitre)? ma voix")) return { do: "page", page: "voix" };
+  if (is(t, "(?:n ecoute|n ecoutez|ne reponds?|ne repondez|n obeis) (?:plus )?(?:qu a moi|que moi|qu a ma voix|que ma voix)|(?:ecoute|reponds?|obeis)(?: a)? (?:seulement|uniquement) (?:a )?(?:moi|ma voix)")) return { do: "ecoute", only: true };
+  if (is(t, "(?:ecoute[rz]?|reponds|repondez|obeis)(?: de nouveau)?(?: a)? tout le monde")) return { do: "ecoute", only: false };
 
   if (is(t, "(?:efface[rz]?|nettoie|vide[rz]?|range[rz]?) (?:l |ton |ce qui est (?:affiche )?(?:a |sur )?(?:l )?)ecran|efface tout ce qui est affiche")) return { do: "effacer" };
   if (is(t, "(?:au revoir|a plus tard|a plus|bonne nuit|c est tout|ce sera tout|merci c est tout|stop|tais toi|silence|mets? toi en veille|dors|va dormir|endors toi|rendors toi)")) return { do: "terminer" };

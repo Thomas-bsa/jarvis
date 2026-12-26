@@ -64,8 +64,6 @@ export interface Profile {
   /** Always French, or the language in which Delta is spoken to. */
   tongue: "fr" | "auto";
   look: Look;
-  /** Once the owner's voice is known, leave the others unanswered. */
-  onlyMe: boolean;
 }
 
 // ---------- Agenda ----------
@@ -371,6 +369,8 @@ export type Effect =
   | { do: "arreter-minuteur"; name: string }
   /** What was waiting for a yes is done: its panel can go. */
   | { do: "regle" }
+  /** Hear the owner alone, or anyone. */
+  | { do: "ecoute"; only: boolean }
   | { do: "camera"; on: boolean; facing: "user" | "environment" }
   /** The camera takes the whole screen, with what it is good for under the thumb. */
   | { do: "vision"; on: boolean; facing?: Facing }
